@@ -1,0 +1,1202 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Perspective Remaker - 台形補正・正面変換ツール</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans JP', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* カスタムスクロールバーとタッチ操作の最適化 */
+        body {
+            overscroll-behavior-y: contain;
+        }
+        canvas {
+            touch-action: none; /* キャンバス上のドラッグでページスクロールを防止 */
+        }
+        .checkerboard {
+            background-color: #f8fafc;
+            background-image: 
+                linear-gradient(45deg, #e2e8f0 25%, transparent 25%), 
+                linear-gradient(-45deg, #e2e8f0 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #e2e8f0 75%), 
+                linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col font-sans selection:bg-brand-500 selection:text-white">
+
+    <!-- ヘッダー -->
+    <header class="bg-slate-950/80 backdrop-blur-md border-b border-slate-800 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-brand-500/20">
+                    <i data-lucide="scan" class="w-5 h-5 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base sm:text-lg tracking-tight text-white leading-tight">Perspective Remaker</h1>
+                    <p class="text-[11px] text-slate-400 hidden sm:block">4隅を指定して正面から撮ったように台形補正</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- サンプル画像読み込みボタン -->
+                <button id="btnSample" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-medium transition flex items-center gap-1.5 border border-slate-700">
+                    <i data-lucide="image" class="w-4 h-4 text-brand-400"></i>
+                    <span class="hidden md:inline">サンプル画像</span>
+                    <span class="md:hidden">サンプル</span>
+                </button>
+
+                <!-- 画像アップロードボタン -->
+                <label for="fileInput" class="cursor-pointer px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 active:bg-brand-700 text-white text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 shadow-md shadow-brand-600/25">
+                    <i data-lucide="upload" class="w-4 h-4"></i>
+                    <span>画像を選択</span>
+                </label>
+                <input id="fileInput" type="file" accept="image/*" class="hidden">
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 flex flex-col gap-6">
+
+        <!-- 通知メッセージバナー (alertの代替) -->
+        <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-50 bg-slate-800 border border-slate-700 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 transition-all duration-300">
+            <i data-lucide="info" class="w-5 h-5 text-brand-400 shrink-0"></i>
+            <span id="toastMessage" class="text-sm font-medium"></span>
+        </div>
+
+        <!-- ワークスペース（2カラムグリッド） -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- 左側：元画像と4隅指定エディタ (7カラム) -->
+            <section class="lg:col-span-7 bg-slate-800/60 border border-slate-700/80 rounded-2xl overflow-hidden flex flex-col shadow-xl">
+                <!-- ツールバー -->
+                <div class="px-4 py-3 bg-slate-800/90 border-b border-slate-700/80 flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-brand-500/20 text-brand-400 text-xs font-bold">1</span>
+                        <h2 class="font-semibold text-sm text-slate-100">4隅のハンドルをドラッグして範囲指定</h2>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer select-none bg-slate-900/60 px-2.5 py-1.5 rounded-lg border border-slate-700/70">
+                            <input id="chkLivePreview" type="checkbox" checked class="rounded text-brand-500 focus:ring-0 bg-slate-800 border-slate-600">
+                            <span>リアルタイム補正</span>
+                        </label>
+                        <button id="btnResetCorners" type="button" title="4隅を初期位置に戻す" class="px-2.5 py-1.5 rounded-lg bg-slate-700/70 hover:bg-slate-700 text-slate-200 text-xs font-medium transition flex items-center gap-1">
+                            <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                            <span>枠をリセット</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- キャンバスコンテナ（ドラッグ＆ドロップ対応） -->
+                <div id="dropZone" class="relative w-full h-[380px] sm:h-[480px] bg-slate-950 flex items-center justify-center overflow-hidden select-none group">
+                    <canvas id="sourceCanvas" class="max-w-full max-h-full block"></canvas>
+
+                    <!-- ドロップオーバーレイ -->
+                    <div id="dropOverlay" class="hidden absolute inset-0 bg-brand-600/30 backdrop-blur-sm border-2 border-dashed border-brand-400 m-3 rounded-xl flex flex-col items-center justify-center pointer-events-none">
+                        <i data-lucide="file-up" class="w-12 h-12 text-white mb-2 animate-bounce"></i>
+                        <p class="text-white font-bold text-base">ここに画像をドロップして読み込み</p>
+                    </div>
+
+                    <!-- 操作ヒントバッジ -->
+                    <div class="absolute bottom-3 left-3 bg-slate-900/80 backdrop-blur-md text-slate-300 text-[11px] px-3 py-1.5 rounded-full border border-slate-700/70 pointer-events-none flex items-center gap-1.5">
+                        <i data-lucide="move" class="w-3.5 h-3.5 text-brand-400"></i>
+                        <span>青色の丸（4隅）を動かすと拡大ルーペが表示されます</span>
+                    </div>
+                </div>
+
+                <!-- 下部アクションバー -->
+                <div class="p-4 bg-slate-800/90 border-t border-slate-700/80 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-2">
+                        <label for="aspectSelect" class="text-xs text-slate-400 font-medium">出力比率:</label>
+                        <select id="aspectSelect" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-brand-500">
+                            <option value="auto" selected>自動（選択枠から推定）</option>
+                            <option value="1.4142">A4 縦向き (1 : 1.414)</option>
+                            <option value="0.7071">A4 横向き (1.414 : 1)</option>
+                            <option value="1">正方形 (1 : 1)</option>
+                            <option value="1.3333">4:3 (縦)</option>
+                            <option value="0.75">4:3 (横 / スライド)</option>
+                            <option value="1.7778">16:9 (縦 / スマホ)</option>
+                            <option value="0.5625">16:9 (横 / ワイド)</option>
+                            <option value="0.606">名刺 横向き (91×55mm)</option>
+                        </select>
+                    </div>
+
+                    <button id="btnTransform" type="button" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 active:scale-[0.99] text-white text-sm font-bold shadow-lg shadow-brand-600/30 transition flex items-center gap-2">
+                        <i data-lucide="wand-2" class="w-4 h-4"></i>
+                        <span>正面に補正する</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- 右側：正面補正後のプレビューとフィルター・保存 (5カラム) -->
+            <section class="lg:col-span-5 bg-slate-800/60 border border-slate-700/80 rounded-2xl overflow-hidden flex flex-col shadow-xl">
+                <!-- ツールバー -->
+                <div class="px-4 py-3 bg-slate-800/90 border-b border-slate-700/80 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-bold">2</span>
+                        <h2 class="font-semibold text-sm text-slate-100">補正結果プレビュー</h2>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button id="btnRotate" type="button" title="右に90度回転" class="px-2.5 py-1.5 rounded-lg bg-slate-700/70 hover:bg-slate-700 text-slate-200 text-xs font-medium transition flex items-center gap-1">
+                            <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+                            <span>90°回転</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 出力プレビュー表示エリア -->
+                <div class="relative w-full h-[340px] sm:h-[410px] checkerboard flex items-center justify-center p-4 overflow-hidden">
+                    <canvas id="outputCanvas" class="max-w-full max-h-full rounded shadow-2xl border border-slate-300/40 bg-white"></canvas>
+
+                    <!-- 処理中インジケータ -->
+                    <div id="processingBadge" class="hidden absolute top-3 right-3 bg-slate-900/85 text-brand-400 text-xs px-3 py-1 rounded-full flex items-center gap-1.5 border border-slate-700">
+                        <i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>
+                        <span>変換中...</span>
+                    </div>
+                </div>
+
+                <!-- 画質フィルター選択 (Lens風) -->
+                <div class="px-4 pt-3 pb-2 bg-slate-800/90 border-t border-slate-700/80">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                            <i data-lucide="sliders" class="w-3.5 h-3.5 text-brand-400"></i>
+                            スキャンフィルター
+                        </span>
+                        <span id="resolutionInfo" class="text-[11px] text-slate-400 font-mono">0 × 0 px</span>
+                    </div>
+                    <div class="grid grid-cols-4 gap-2" id="filterGroup">
+                        <button type="button" data-filter="original" class="filter-btn active py-2 px-2 rounded-xl text-xs font-semibold border transition text-center bg-brand-600/20 border-brand-500 text-brand-300">
+                            元の色
+                        </button>
+                        <button type="button" data-filter="document" class="filter-btn py-2 px-2 rounded-xl text-xs font-semibold border transition text-center bg-slate-900/70 border-slate-700 text-slate-300 hover:bg-slate-800">
+                            ドキュメント
+                        </button>
+                        <button type="button" data-filter="grayscale" class="filter-btn py-2 px-2 rounded-xl text-xs font-semibold border transition text-center bg-slate-900/70 border-slate-700 text-slate-300 hover:bg-slate-800">
+                            グレースケール
+                        </button>
+                        <button type="button" data-filter="bw" class="filter-btn py-2 px-2 rounded-xl text-xs font-semibold border transition text-center bg-slate-900/70 border-slate-700 text-slate-300 hover:bg-slate-800">
+                            白黒スキャン
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ダウンロードボタン -->
+                <div class="p-4 bg-slate-800/90 flex items-center gap-2.5">
+                    <button id="btnDownloadPng" type="button" class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-sm font-bold shadow-lg shadow-emerald-600/25 transition flex items-center justify-center gap-2">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>PNGで保存</span>
+                    </button>
+                    <button id="btnDownloadJpg" type="button" class="py-2.5 px-4 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-100 text-sm font-semibold transition flex items-center justify-center gap-1.5 border border-slate-600">
+                        <i data-lucide="file-image" class="w-4 h-4"></i>
+                        <span>JPEG</span>
+                    </button>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- アプリケーションロジック -->
+    <script>
+        // Lucideアイコンの初期化
+        lucide.createIcons();
+
+        /**
+         * アプリケーション状態管理
+         */
+        const state = {
+            sourceImage: null,       // 読み込まれたHTMLImageElement
+            corners: [],             // 元画像ピクセル座標系での4隅 [{x, y}, ...] (左上, 右上, 右下, 左下)
+            draggingIndex: -1,       // 現在ドラッグ中のコーナーインデックス (-1は未選択)
+            pointerPos: null,        // 現在のポインター位置（ルーペ表示用、元画像座標系）
+            displayTransform: {      // キャンバス表示時のスケーリングとオフセット
+                scale: 1,
+                offsetX: 0,
+                offsetY: 0,
+                drawW: 0,
+                drawH: 0
+            },
+            filter: 'original',      // 'original' | 'document' | 'grayscale' | 'bw'
+            rotation: 0,             // 0, 90, 180, 270
+            rawWarpedCanvas: null,   // フィルター適用前の補正済みオフスクリーンキャンバス
+            livePreview: true,
+            transformTimeout: null
+        };
+
+        // DOM要素の参照
+        const sourceCanvas = document.getElementById('sourceCanvas');
+        const sourceCtx = sourceCanvas.getContext('2d');
+        const outputCanvas = document.getElementById('outputCanvas');
+        const outputCtx = outputCanvas.getContext('2d');
+        const dropZone = document.getElementById('dropZone');
+        const dropOverlay = document.getElementById('dropOverlay');
+        const fileInput = document.getElementById('fileInput');
+        const btnSample = document.getElementById('btnSample');
+        const btnResetCorners = document.getElementById('btnResetCorners');
+        const btnTransform = document.getElementById('btnTransform');
+        const btnRotate = document.getElementById('btnRotate');
+        const btnDownloadPng = document.getElementById('btnDownloadPng');
+        const btnDownloadJpg = document.getElementById('btnDownloadJpg');
+        const chkLivePreview = document.getElementById('chkLivePreview');
+        const aspectSelect = document.getElementById('aspectSelect');
+        const resolutionInfo = document.getElementById('resolutionInfo');
+        const filterButtons = document.querySelectorAll('.filter-btn');
+
+        /**
+         * トースト通知を表示するヘルパー関数
+         */
+        function showToast(message) {
+            const banner = document.getElementById('toastBanner');
+            const msgEl = document.getElementById('toastMessage');
+            msgEl.textContent = message;
+            banner.classList.remove('hidden');
+            clearTimeout(banner._timer);
+            banner._timer = setTimeout(() => {
+                banner.classList.add('hidden');
+            }, 3200);
+        }
+
+        /**
+         * すぐに試せる斜め撮影風のサンプル書類画像を生成する
+         */
+        function generateSampleImage() {
+            return new Promise((resolve) => {
+                const w = 1000;
+                const h = 750;
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+
+                // 背景：木目調のデスク風のグラデーション
+                const bgGrad = ctx.createLinearGradient(0, 0, w, h);
+                bgGrad.addColorStop(0, '#475569');
+                bgGrad.addColorStop(1, '#1e293b');
+                ctx.fillStyle = bgGrad;
+                ctx.fillRect(0, 0, w, h);
+
+                // デスクのグリッド模様
+                ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+                ctx.lineWidth = 2;
+                for (let x = 0; x < w; x += 40) {
+                    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+                }
+                for (let y = 0; y < h; y += 40) {
+                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+                }
+
+                // 斜めに置かれた書類の4隅（元画像座標）
+                const docCorners = [
+                    { x: 230, y: 110 }, // 左上
+                    { x: 760, y: 165 }, // 右上
+                    { x: 865, y: 635 }, // 右下
+                    { x: 135, y: 585 }  // 左下
+                ];
+
+                // 書類のドロップシャドウ
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(docCorners[0].x + 12, docCorners[0].y + 18);
+                ctx.lineTo(docCorners[1].x + 12, docCorners[1].y + 18);
+                ctx.lineTo(docCorners[2].x + 12, docCorners[2].y + 18);
+                ctx.lineTo(docCorners[3].x + 12, docCorners[3].y + 18);
+                ctx.closePath();
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+                ctx.filter = 'blur(14px)';
+                ctx.fill();
+                ctx.restore();
+
+                // 正面向きの書類デザインをオフスクリーンで描画し、斜めに射影変換して貼り付ける
+                const flatW = 600;
+                const flatH = 820;
+                const flatCanvas = document.createElement('canvas');
+                flatCanvas.width = flatW;
+                flatCanvas.height = flatH;
+                const fCtx = flatCanvas.getContext('2d');
+
+                // 紙の背景（少し照明ムラを作る）
+                const paperGrad = fCtx.createLinearGradient(0, 0, flatW, flatH);
+                paperGrad.addColorStop(0, '#ffffff');
+                paperGrad.addColorStop(0.6, '#f8fafc');
+                paperGrad.addColorStop(1, '#e2e8f0');
+                fCtx.fillStyle = paperGrad;
+                fCtx.fillRect(0, 0, flatW, flatH);
+
+                // 書類のヘッダー帯
+                fCtx.fillStyle = '#1e3a8a';
+                fCtx.fillRect(45, 50, flatW - 90, 75);
+                fCtx.fillStyle = '#ffffff';
+                fCtx.font = 'bold 30px sans-serif';
+                fCtx.fillText('PROJECT PROPOSAL 2026', 68, 98);
+
+                // サブタイトル・日付
+                fCtx.fillStyle = '#475569';
+                fCtx.font = 'bold 18px sans-serif';
+                fCtx.fillText('DATE: 2026.11.24   |   REF: #LENS-042', 45, 160);
+
+                // 区切り線
+                fCtx.strokeStyle = '#cbd5e1';
+                fCtx.lineWidth = 3;
+                fCtx.beginPath();
+                fCtx.moveTo(45, 180);
+                fCtx.lineTo(flatW - 45, 180);
+                fCtx.stroke();
+
+                // テキスト行のモック
+                fCtx.fillStyle = '#1e293b';
+                fCtx.font = 'bold 22px sans-serif';
+                fCtx.fillText('1. 台形補正（射影変換）テストドキュメント', 45, 225);
+
+                fCtx.fillStyle = '#334155';
+                fCtx.font = '18px sans-serif';
+                const lines = [
+                    '斜めから撮影した書類やホワイトボードの4隅を',
+                    '指定することで、真上からスキャンしたような',
+                    '真っ直ぐな画像へ変換できます。',
+                    '青色の丸ハンドルをドラッグして四隅を合わせてください。'
+                ];
+                lines.forEach((line, idx) => {
+                    fCtx.fillText(line, 45, 265 + idx * 32);
+                });
+
+                // 図形・チャート要素（歪み補正が分かりやすいように格子と円を描く）
+                fCtx.strokeStyle = '#2563eb';
+                fCtx.lineWidth = 4;
+                fCtx.strokeRect(45, 420, 240, 240);
+
+                // 格子線
+                fCtx.strokeStyle = '#93c5fd';
+                fCtx.lineWidth = 2;
+                for (let i = 1; i < 4; i++) {
+                    fCtx.beginPath();
+                    fCtx.moveTo(45 + i * 60, 420);
+                    fCtx.lineTo(45 + i * 60, 660);
+                    fCtx.stroke();
+
+                    fCtx.beginPath();
+                    fCtx.moveTo(45, 420 + i * 60);
+                    fCtx.lineTo(285, 420 + i * 60);
+                    fCtx.stroke();
+                }
+
+                // 真円（斜めだと楕円に見え、補正すると真円に戻る）
+                fCtx.beginPath();
+                fCtx.arc(165, 540, 80, 0, Math.PI * 2);
+                fCtx.strokeStyle = '#dc2626';
+                fCtx.lineWidth = 5;
+                fCtx.stroke();
+
+                // 右側のバーチャート
+                fCtx.fillStyle = '#f1f5f9';
+                fCtx.fillRect(315, 420, 240, 240);
+                const bars = [140, 190, 110, 210];
+                const barColors = ['#3b82f6', '#10b981', '#f59e0b', '#6366f1'];
+                bars.forEach((bh, i) => {
+                    fCtx.fillStyle = barColors[i];
+                    fCtx.fillRect(340 + i * 50, 640 - bh, 34, bh);
+                });
+
+                // フッター枠
+                fCtx.strokeStyle = '#0f172a';
+                fCtx.lineWidth = 4;
+                fCtx.strokeRect(30, 30, flatW - 60, flatH - 60);
+
+                // flatCanvas を docCorners に射影変換して背景に合成
+                const srcPts = [
+                    { x: 0, y: 0 },
+                    { x: flatW, y: 0 },
+                    { x: flatW, y: flatH },
+                    { x: 0, y: flatH }
+                ];
+                // docCorners -> srcPts の逆写像行列を計算
+                const H_inv = computeHomography(docCorners, srcPts);
+
+                const bgImgData = ctx.getImageData(0, 0, w, h);
+                const flatImgData = fCtx.getImageData(0, 0, flatW, flatH);
+                const bgData = bgImgData.data;
+                const fData = flatImgData.data;
+
+                for (let y = 0; y < h; y++) {
+                    for (let x = 0; x < w; x++) {
+                        const denom = H_inv[6] * x + H_inv[7] * y + H_inv[8];
+                        const u = (H_inv[0] * x + H_inv[1] * y + H_inv[2]) / denom;
+                        const v = (H_inv[3] * x + H_inv[4] * y + H_inv[5]) / denom;
+
+                        if (u >= 0 && u < flatW - 1 && v >= 0 && v < flatH - 1) {
+                            const ui = Math.floor(u);
+                            const vi = Math.floor(v);
+                            const idxSrc = (vi * flatW + ui) * 4;
+                            const idxDst = (y * w + x) * 4;
+                            bgData[idxDst] = fData[idxSrc];
+                            bgData[idxDst + 1] = fData[idxSrc + 1];
+                            bgData[idxDst + 2] = fData[idxSrc + 2];
+                            bgData[idxDst + 3] = 255;
+                        }
+                    }
+                }
+                ctx.putImageData(bgImgData, 0, 0);
+
+                const img = new Image();
+                img.onload = () => resolve({ img, initialCorners: docCorners });
+                img.src = canvas.toDataURL('image/png');
+            });
+        }
+
+        /**
+         * 3x3 射影変換行列（ホモグラフィ行列）の計算
+         * srcPts (4点) -> dstPts (4点) への変換行列 H をガウスの消去法で解く
+         */
+        function computeHomography(srcPts, dstPts) {
+            // 8x9 の拡大係数行列を作成
+            const A = [];
+            for (let i = 0; i < 4; i++) {
+                const x = srcPts[i].x;
+                const y = srcPts[i].y;
+                const X = dstPts[i].x;
+                const Y = dstPts[i].y;
+
+                A.push([x, y, 1, 0, 0, 0, -x * X, -y * X, X]);
+                A.push([0, 0, 0, x, y, 1, -x * Y, -y * Y, Y]);
+            }
+
+            // ガウスの消去法（部分ピボット選択付き）
+            const n = 8;
+            for (let i = 0; i < n; i++) {
+                // ピボット選択
+                let maxRow = i;
+                for (let k = i + 1; k < n; k++) {
+                    if (Math.abs(A[k][i]) > Math.abs(A[maxRow][i])) {
+                        maxRow = k;
+                    }
+                }
+                [A[i], A[maxRow]] = [A[maxRow], A[i]];
+
+                // 前進消去
+                const pivot = A[i][i];
+                if (Math.abs(pivot) < 1e-10) continue;
+
+                for (let j = i; j <= n; j++) {
+                    A[i][j] /= pivot;
+                }
+
+                for (let k = 0; k < n; k++) {
+                    if (k !== i) {
+                        const factor = A[k][i];
+                        for (let j = i; j <= n; j++) {
+                            A[k][j] -= factor * A[i][j];
+                        }
+                    }
+                }
+            }
+
+            // 解ベクトル h0..h7 と h8=1
+            const h = new Float64Array(9);
+            for (let i = 0; i < n; i++) {
+                h[i] = A[i][n];
+            }
+            h[8] = 1.0;
+            return h;
+        }
+
+        /**
+         * 4隅の座標を画像の15%内側にリセット
+         */
+        function resetCorners(customCorners = null) {
+            if (!state.sourceImage) return;
+            const w = state.sourceImage.naturalWidth;
+            const h = state.sourceImage.naturalHeight;
+
+            if (customCorners) {
+                state.corners = customCorners.map(p => ({ ...p }));
+            } else {
+                const padX = Math.round(w * 0.12);
+                const padY = Math.round(h * 0.12);
+                state.corners = [
+                    { x: padX, y: padY },             // 左上
+                    { x: w - padX, y: padY },         // 右上
+                    { x: w - padX, y: h - padY },     // 右下
+                    { x: padX, y: h - padY }          // 左下
+                ];
+            }
+            renderSourceCanvas();
+            scheduleTransform(true);
+        }
+
+        /**
+         * ソースキャンバスのサイズ調整と描画
+         */
+        function renderSourceCanvas() {
+            if (!state.sourceImage) return;
+
+            const container = dropZone;
+            const rect = container.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+
+            // キャンバス解像度をコンテナに合わせる
+            sourceCanvas.width = rect.width * dpr;
+            sourceCanvas.height = rect.height * dpr;
+            sourceCanvas.style.width = `${rect.width}px`;
+            sourceCanvas.style.height = `${rect.height}px`;
+
+            sourceCtx.save();
+            sourceCtx.scale(dpr, dpr);
+
+            const cw = rect.width;
+            const ch = rect.height;
+            const iw = state.sourceImage.naturalWidth;
+            const ih = state.sourceImage.naturalHeight;
+
+            // 余白を持たせてフィットさせる
+            const margin = 20;
+            const scale = Math.min((cw - margin * 2) / iw, (ch - margin * 2) / ih);
+            const drawW = iw * scale;
+            const drawH = ih * scale;
+            const offsetX = (cw - drawW) / 2;
+            const offsetY = (ch - drawH) / 2;
+
+            state.displayTransform = { scale, offsetX, offsetY, drawW, drawH };
+
+            // 背景クリア
+            sourceCtx.clearRect(0, 0, cw, ch);
+
+            // 元画像描画
+            sourceCtx.drawImage(state.sourceImage, offsetX, offsetY, drawW, drawH);
+
+            // 画像座標 -> 表示キャンバス座標変換ヘルパー
+            const toCanvasPt = (pt) => ({
+                x: offsetX + pt.x * scale,
+                y: offsetY + pt.y * scale
+            });
+
+            const pts = state.corners.map(toCanvasPt);
+
+            // 選択領域の外側を暗くするマスク描画 (Lens風)
+            sourceCtx.save();
+            sourceCtx.beginPath();
+            sourceCtx.rect(offsetX, offsetY, drawW, drawH);
+            // 反時計回りで内側を切り抜く
+            sourceCtx.moveTo(pts[0].x, pts[0].y);
+            sourceCtx.lineTo(pts[3].x, pts[3].y);
+            sourceCtx.lineTo(pts[2].x, pts[2].y);
+            sourceCtx.lineTo(pts[1].x, pts[1].y);
+            sourceCtx.closePath();
+            sourceCtx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+            sourceCtx.fill('evenodd');
+            sourceCtx.restore();
+
+            // 選択枠内の補助グリッド線（3分割ガイド）
+            sourceCtx.save();
+            sourceCtx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+            sourceCtx.lineWidth = 1;
+            for (let t of [1 / 3, 2 / 3]) {
+                // 横線
+                const lx = pts[0].x + (pts[3].x - pts[0].x) * t;
+                const ly = pts[0].y + (pts[3].y - pts[0].y) * t;
+                const rx = pts[1].x + (pts[2].x - pts[1].x) * t;
+                const ry = pts[1].y + (pts[2].y - pts[1].y) * t;
+                sourceCtx.beginPath();
+                sourceCtx.moveTo(lx, ly);
+                sourceCtx.lineTo(rx, ry);
+                sourceCtx.stroke();
+
+                // 縦線
+                const tx = pts[0].x + (pts[1].x - pts[0].x) * t;
+                const ty = pts[0].y + (pts[1].y - pts[0].y) * t;
+                const bx = pts[3].x + (pts[2].x - pts[3].x) * t;
+                const by = pts[3].y + (pts[2].y - pts[3].y) * t;
+                sourceCtx.beginPath();
+                sourceCtx.moveTo(tx, ty);
+                sourceCtx.lineTo(bx, by);
+                sourceCtx.stroke();
+            }
+            sourceCtx.restore();
+
+            // 外周のポリゴン線
+            sourceCtx.save();
+            sourceCtx.beginPath();
+            sourceCtx.moveTo(pts[0].x, pts[0].y);
+            for (let i = 1; i < 4; i++) {
+                sourceCtx.lineTo(pts[i].x, pts[i].y);
+            }
+            sourceCtx.closePath();
+            sourceCtx.strokeStyle = '#38bdf8'; // スカイブルー
+            sourceCtx.lineWidth = 2.5;
+            sourceCtx.stroke();
+            sourceCtx.restore();
+
+            // 4隅のドラッグハンドル描画
+            const labels = ['左上', '右上', '右下', '左下'];
+            pts.forEach((p, idx) => {
+                const isActive = state.draggingIndex === idx;
+                const radius = isActive ? 14 : 11;
+
+                sourceCtx.save();
+                // 外側の白いリングと影
+                sourceCtx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+                sourceCtx.shadowBlur = 6;
+                sourceCtx.beginPath();
+                sourceCtx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+                sourceCtx.fillStyle = isActive ? '#2563eb' : '#0284c7';
+                sourceCtx.fill();
+                sourceCtx.lineWidth = 3;
+                sourceCtx.strokeStyle = '#ffffff';
+                sourceCtx.stroke();
+
+                // 中心の白い点
+                sourceCtx.shadowBlur = 0;
+                sourceCtx.beginPath();
+                sourceCtx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+                sourceCtx.fillStyle = '#ffffff';
+                sourceCtx.fill();
+                sourceCtx.restore();
+            });
+
+            // ドラッグ中は精密位置合わせ用の拡大ルーペを描画
+            if (state.draggingIndex !== -1) {
+                drawMagnifierLoupe(sourceCtx, cw, ch);
+            }
+
+            sourceCtx.restore();
+        }
+
+        /**
+         * ドラッグ中の拡大ルーペ（虫眼鏡）を描画する
+         */
+        function drawMagnifierLoupe(ctx, cw, ch) {
+            const activeCorner = state.corners[state.draggingIndex];
+            const { scale, offsetX, offsetY } = state.displayTransform;
+
+            const canvasX = offsetX + activeCorner.x * scale;
+            const canvasY = offsetY + activeCorner.y * scale;
+
+            const loupeRadius = 56;
+            const zoom = 2.5; // 元画像に対する拡大率
+
+            // 指やカーソルで隠れないように上側（上端に近い場合は下側）に配置
+            let loupeX = canvasX;
+            let loupeY = canvasY - loupeRadius - 32;
+            if (loupeY - loupeRadius < 10) {
+                loupeY = canvasY + loupeRadius + 32;
+            }
+            loupeX = Math.max(loupeRadius + 10, Math.min(cw - loupeRadius - 10, loupeX));
+
+            ctx.save();
+            // ルーペの影と枠
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+            ctx.shadowBlur = 14;
+            ctx.beginPath();
+            ctx.arc(loupeX, loupeY, loupeRadius, 0, Math.PI * 2);
+            ctx.fillStyle = '#0f172a';
+            ctx.fill();
+
+            ctx.clip();
+
+            // 元画像の該当箇所を拡大描画
+            const srcSize = (loupeRadius * 2) / zoom;
+            ctx.drawImage(
+                state.sourceImage,
+                activeCorner.x - srcSize / 2,
+                activeCorner.y - srcSize / 2,
+                srcSize,
+                srcSize,
+                loupeX - loupeRadius,
+                loupeY - loupeRadius,
+                loupeRadius * 2,
+                loupeRadius * 2
+            );
+
+            // ルーペ内のクロスヘア（照準線）
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(loupeX - loupeRadius, loupeY);
+            ctx.lineTo(loupeX + loupeRadius, loupeY);
+            ctx.moveTo(loupeX, loupeY - loupeRadius);
+            ctx.lineTo(loupeX, loupeY + loupeRadius);
+            ctx.stroke();
+
+            // 中心のターゲットドット
+            ctx.beginPath();
+            ctx.arc(loupeX, loupeY, 3, 0, Math.PI * 2);
+            ctx.fillStyle = '#ef4444';
+            ctx.fill();
+
+            ctx.restore();
+
+            // ルーペの外枠リング
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(loupeX, loupeY, loupeRadius, 0, Math.PI * 2);
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        /**
+         * 2点間のユークリッド距離
+         */
+        function dist(p1, p2) {
+            return Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        }
+
+        /**
+         * 射影変換（台形補正）を実行して出力キャンバスを生成する
+         */
+        function performPerspectiveTransform() {
+            if (!state.sourceImage || state.corners.length !== 4) return;
+
+            const srcImg = state.sourceImage;
+            const sw = srcImg.naturalWidth;
+            const sh = srcImg.naturalHeight;
+
+            // 4辺の長さから出力サイズを推定
+            const [tl, tr, br, bl] = state.corners;
+            const widthTop = dist(tl, tr);
+            const widthBottom = dist(bl, br);
+            const heightLeft = dist(tl, bl);
+            const heightRight = dist(tr, br);
+
+            let outW = Math.round(Math.max(widthTop, widthBottom));
+            let outH = Math.round(Math.max(heightLeft, heightRight));
+
+            // アスペクト比オプションの適用
+            const aspectMode = aspectSelect.value;
+            if (aspectMode !== 'auto') {
+                const targetRatio = parseFloat(aspectMode); // height / width
+                const area = outW * outH;
+                outW = Math.round(Math.sqrt(area / targetRatio));
+                outH = Math.round(outW * targetRatio);
+            }
+
+            // 処理速度とメモリ保護のため最大辺を制限（最大1800px）
+            const maxDim = 1800;
+            if (outW > maxDim || outH > maxDim) {
+                const s = maxDim / Math.max(outW, outH);
+                outW = Math.round(outW * s);
+                outH = Math.round(outH * s);
+            }
+            outW = Math.max(10, outW);
+            outH = Math.max(10, outH);
+
+            // 元画像のピクセルデータを取得
+            const tmpSrcCanvas = document.createElement('canvas');
+            tmpSrcCanvas.width = sw;
+            tmpSrcCanvas.height = sh;
+            const tmpSrcCtx = tmpSrcCanvas.getContext('2d');
+            tmpSrcCtx.drawImage(srcImg, 0, 0);
+            const srcData = tmpSrcCtx.getImageData(0, 0, sw, sh).data;
+
+            // 出力先四角形 (dstPts) -> 元画像四辺形 (srcPts) への逆写像行列を求める
+            const dstPts = [
+                { x: 0, y: 0 },
+                { x: outW, y: 0 },
+                { x: outW, y: outH },
+                { x: 0, y: outH }
+            ];
+            const H_inv = computeHomography(dstPts, state.corners);
+
+            const warpedCanvas = document.createElement('canvas');
+            warpedCanvas.width = outW;
+            warpedCanvas.height = outH;
+            const warpedCtx = warpedCanvas.getContext('2d');
+            const outImgData = warpedCtx.createImageData(outW, outH);
+            const dstData = outImgData.data;
+
+            // バイリニア補間を用いた高速逆写像サンプリング
+            const h0 = H_inv[0], h1 = H_inv[1], h2 = H_inv[2];
+            const h3 = H_inv[3], h4 = H_inv[4], h5 = H_inv[5];
+            const h6 = H_inv[6], h7 = H_inv[7], h8 = H_inv[8];
+
+            for (let y = 0; y < outH; y++) {
+                let numX = h1 * y + h2;
+                let numY = h4 * y + h5;
+                let den = h7 * y + h8;
+
+                for (let x = 0; x < outW; x++) {
+                    const invDen = 1.0 / den;
+                    const u = numX * invDen;
+                    const v = numY * invDen;
+
+                    const dstIdx = (y * outW + x) * 4;
+
+                    if (u >= 0 && u < sw - 1 && v >= 0 && v < sh - 1) {
+                        const x0 = u | 0;
+                        const y0 = v | 0;
+                        const x1 = x0 + 1;
+                        const y1 = y0 + 1;
+
+                        const fx = u - x0;
+                        const fy = v - y0;
+                        const w00 = (1 - fx) * (1 - fy);
+                        const w10 = fx * (1 - fy);
+                        const w01 = (1 - fx) * fy;
+                        const w11 = fx * fy;
+
+                        const i00 = (y0 * sw + x0) * 4;
+                        const i10 = (y0 * sw + x1) * 4;
+                        const i01 = (y1 * sw + x0) * 4;
+                        const i11 = (y1 * sw + x1) * 4;
+
+                        dstData[dstIdx]     = srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11;
+                        dstData[dstIdx + 1] = srcData[i00 + 1] * w00 + srcData[i10 + 1] * w10 + srcData[i01 + 1] * w01 + srcData[i11 + 1] * w11;
+                        dstData[dstIdx + 2] = srcData[i00 + 2] * w00 + srcData[i10 + 2] * w10 + srcData[i01 + 2] * w01 + srcData[i11 + 2] * w11;
+                        dstData[dstIdx + 3] = 255;
+                    } else if (u >= -0.5 && u <= sw - 0.5 && v >= -0.5 && v <= sh - 0.5) {
+                        // 境界ピクセルのクランプ処理
+                        const cx = Math.max(0, Math.min(sw - 1, Math.round(u)));
+                        const cy = Math.max(0, Math.min(sh - 1, Math.round(v)));
+                        const sIdx = (cy * sw + cx) * 4;
+                        dstData[dstIdx] = srcData[sIdx];
+                        dstData[dstIdx + 1] = srcData[sIdx + 1];
+                        dstData[dstIdx + 2] = srcData[sIdx + 2];
+                        dstData[dstIdx + 3] = 255;
+                    } else {
+                        dstData[dstIdx] = 255;
+                        dstData[dstIdx + 1] = 255;
+                        dstData[dstIdx + 2] = 255;
+                        dstData[dstIdx + 3] = 255;
+                    }
+
+                    numX += h0;
+                    numY += h3;
+                    den += h6;
+                }
+            }
+
+            warpedCtx.putImageData(outImgData, 0, 0);
+            state.rawWarpedCanvas = warpedCanvas;
+            applyFilterAndRotation();
+        }
+
+        /**
+         * 補正済み画像に対してスキャンフィルターと90度回転を適用して出力キャンバスへ描画
+         */
+        function applyFilterAndRotation() {
+            if (!state.rawWarpedCanvas) return;
+
+            const raw = state.rawWarpedCanvas;
+            const rw = raw.width;
+            const rh = raw.height;
+
+            // フィルター適用用の一時キャンバス
+            const filteredCanvas = document.createElement('canvas');
+            filteredCanvas.width = rw;
+            filteredCanvas.height = rh;
+            const fCtx = filteredCanvas.getContext('2d');
+            fCtx.drawImage(raw, 0, 0);
+
+            if (state.filter !== 'original') {
+                const imgData = fCtx.getImageData(0, 0, rw, rh);
+                const d = imgData.data;
+
+                for (let i = 0; i < d.length; i += 4) {
+                    const r = d[i];
+                    const g = d[i + 1];
+                    const b = d[i + 2];
+
+                    if (state.filter === 'grayscale') {
+                        const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+                        d[i] = d[i + 1] = d[i + 2] = gray;
+                    } else if (state.filter === 'document') {
+                        // Microsoft Lens風「ドキュメント」フィルター：背景を白く飛ばし、文字のコントラストを強調
+                        const contrast = 1.38;
+                        const brightness = 18;
+                        let nr = (r - 128) * contrast + 128 + brightness;
+                        let ng = (g - 128) * contrast + 128 + brightness;
+                        let nb = (b - 128) * contrast + 128 + brightness;
+
+                        // 明るい紙面を純白に近づけるソフトクリップ
+                        const lum = 0.299 * nr + 0.587 * ng + 0.114 * nb;
+                        if (lum > 215) {
+                            const boost = (lum - 215) * 0.6;
+                            nr += boost;
+                            ng += boost;
+                            nb += boost;
+                        }
+
+                        d[i] = Math.max(0, Math.min(255, nr));
+                        d[i + 1] = Math.max(0, Math.min(255, ng));
+                        d[i + 2] = Math.max(0, Math.min(255, nb));
+                    } else if (state.filter === 'bw') {
+                        // 白黒スキャン（高コントラスト二値化風）
+                        const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+                        const val = gray > 145 ? 255 : (gray < 95 ? 0 : (gray - 95) * (255 / 50));
+                        d[i] = d[i + 1] = d[i + 2] = val;
+                    }
+                }
+                fCtx.putImageData(imgData, 0, 0);
+            }
+
+            // 回転の適用
+            const isRotated90 = state.rotation === 90 || state.rotation === 270;
+            const finalW = isRotated90 ? rh : rw;
+            const finalH = isRotated90 ? rw : rh;
+
+            outputCanvas.width = finalW;
+            outputCanvas.height = finalH;
+
+            outputCtx.save();
+            outputCtx.clearRect(0, 0, finalW, finalH);
+            outputCtx.translate(finalW / 2, finalH / 2);
+            outputCtx.rotate((state.rotation * Math.PI) / 180);
+            outputCtx.drawImage(filteredCanvas, -rw / 2, -rh / 2);
+            outputCtx.restore();
+
+            resolutionInfo.textContent = `${finalW} × ${finalH} px`;
+        }
+
+        /**
+         * リアルタイム変換のデバウンススケジューリング
+         */
+        function scheduleTransform(immediate = false) {
+            if (!state.livePreview && !immediate) return;
+            clearTimeout(state.transformTimeout);
+            if (immediate) {
+                performPerspectiveTransform();
+            } else {
+                state.transformTimeout = setTimeout(() => {
+                    performPerspectiveTransform();
+                }, 45);
+            }
+        }
+
+        /**
+         * ポインターイベント（マウス・タッチ共通）による4隅ドラッグ処理
+         */
+        function getCanvasPointerPos(e) {
+            const rect = sourceCanvas.getBoundingClientRect();
+            return {
+                x: e.clientX - rect.left,
+                y: e.clientY - rect.top
+            };
+        }
+
+        sourceCanvas.addEventListener('pointerdown', (e) => {
+            if (!state.sourceImage) return;
+            const pos = getCanvasPointerPos(e);
+            const { scale, offsetX, offsetY } = state.displayTransform;
+
+            // 最も近いハンドルを探す（タッチ操作しやすいようにヒット半径は広めの36px）
+            let closestIdx = -1;
+            let minD = 38;
+
+            state.corners.forEach((pt, idx) => {
+                const cx = offsetX + pt.x * scale;
+                const cy = offsetY + pt.y * scale;
+                const d = Math.hypot(pos.x - cx, pos.y - cy);
+                if (d < minD) {
+                    minD = d;
+                    closestIdx = idx;
+                }
+            });
+
+            if (closestIdx !== -1) {
+                state.draggingIndex = closestIdx;
+                sourceCanvas.setPointerCapture(e.pointerId);
+                renderSourceCanvas();
+            }
+        });
+
+        sourceCanvas.addEventListener('pointermove', (e) => {
+            if (!state.sourceImage) return;
+            const pos = getCanvasPointerPos(e);
+            const { scale, offsetX, offsetY } = state.displayTransform;
+
+            // ホバー時のカーソル変更
+            if (state.draggingIndex === -1) {
+                let hover = false;
+                state.corners.forEach((pt) => {
+                    const cx = offsetX + pt.x * scale;
+                    const cy = offsetY + pt.y * scale;
+                    if (Math.hypot(pos.x - cx, pos.y - cy) < 28) hover = true;
+                });
+                sourceCanvas.style.cursor = hover ? 'grab' : 'default';
+                return;
+            }
+
+            sourceCanvas.style.cursor = 'grabbing';
+
+            // キャンバス座標を元画像ピクセル座標へ逆変換し、画像範囲内にクランプ
+            const iw = state.sourceImage.naturalWidth;
+            const ih = state.sourceImage.naturalHeight;
+            const imgX = Math.max(0, Math.min(iw, (pos.x - offsetX) / scale));
+            const imgY = Math.max(0, Math.min(ih, (pos.y - offsetY) / scale));
+
+            state.corners[state.draggingIndex] = { x: imgX, y: imgY };
+            renderSourceCanvas();
+            scheduleTransform(false);
+        });
+
+        const endDrag = (e) => {
+            if (state.draggingIndex !== -1) {
+                state.draggingIndex = -1;
+                sourceCanvas.style.cursor = 'grab';
+                renderSourceCanvas();
+                scheduleTransform(true);
+            }
+        };
+
+        sourceCanvas.addEventListener('pointerup', endDrag);
+        sourceCanvas.addEventListener('pointercancel', endDrag);
+
+        /**
+         * ファイル読み込み処理
+         */
+        function loadImageFile(file) {
+            if (!file || !file.type.startsWith('image/')) {
+                showToast('画像ファイル（JPEG, PNG, WebPなど）を選択してください。');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                    state.sourceImage = img;
+                    state.rotation = 0;
+                    resetCorners();
+                    showToast('画像を読み込みました。4隅を調整してください。');
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                loadImageFile(e.target.files[0]);
+            }
+        });
+
+        // ドラッグ＆ドロップ対応
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropOverlay.classList.remove('hidden');
+        });
+        dropZone.addEventListener('dragleave', () => {
+            dropOverlay.classList.add('hidden');
+        });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropOverlay.classList.add('hidden');
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                loadImageFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        // サンプル画像ボタン
+        btnSample.addEventListener('click', async () => {
+            const { img, initialCorners } = await generateSampleImage();
+            state.sourceImage = img;
+            state.rotation = 0;
+            resetCorners(initialCorners);
+            showToast('サンプル画像を読み込みました。');
+        });
+
+        // 4隅リセットボタン
+        btnResetCorners.addEventListener('click', () => {
+            resetCorners();
+            showToast('4隅の選択枠をリセットしました。');
+        });
+
+        // 補正実行ボタン
+        btnTransform.addEventListener('click', () => {
+            performPerspectiveTransform();
+            showToast('正面への台形補正を実行しました。');
+        });
+
+        // リアルタイム補正トグル
+        chkLivePreview.addEventListener('change', (e) => {
+            state.livePreview = e.target.checked;
+            if (state.livePreview) {
+                performPerspectiveTransform();
+            }
+        });
+
+        // アスペクト比変更
+        aspectSelect.addEventListener('change', () => {
+            performPerspectiveTransform();
+        });
+
+        // 90度回転ボタン
+        btnRotate.addEventListener('click', () => {
+            state.rotation = (state.rotation + 90) % 360;
+            applyFilterAndRotation();
+        });
+
+        // フィルター切り替えボタン
+        filterButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                filterButtons.forEach(b => {
+                    b.classList.remove('active', 'bg-brand-600/20', 'border-brand-500', 'text-brand-300');
+                    b.classList.add('bg-slate-900/70', 'border-slate-700', 'text-slate-300');
+                });
+                btn.classList.add('active', 'bg-brand-600/20', 'border-brand-500', 'text-brand-300');
+                btn.classList.remove('bg-slate-900/70', 'border-slate-700', 'text-slate-300');
+
+                state.filter = btn.dataset.filter;
+                applyFilterAndRotation();
+            });
+        });
+
+        // 画像保存（ダウンロード）
+        function downloadResult(mimeType, ext) {
+            if (!outputCanvas.width || !outputCanvas.height) return;
+            const link = document.createElement('a');
+            const timestamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+            link.download = `scanned_${timestamp}.${ext}`;
+            link.href = outputCanvas.toDataURL(mimeType, 0.92);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast(`${ext.toUpperCase()}形式で画像を保存しました。`);
+        }
+
+        btnDownloadPng.addEventListener('click', () => downloadResult('image/png', 'png'));
+        btnDownloadJpg.addEventListener('click', () => downloadResult('image/jpeg', 'jpg'));
+
+        // ウィンドウリサイズ対応
+        window.addEventListener('resize', () => {
+            renderSourceCanvas();
+        });
+
+        // 初期起動時にサンプル画像を自動ロード
+        window.addEventListener('DOMContentLoaded', async () => {
+            const { img, initialCorners } = await generateSampleImage();
+            state.sourceImage = img;
+            resetCorners(initialCorners);
+        });
+    </script>
+</body>
+</html>
