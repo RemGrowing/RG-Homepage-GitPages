@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>写真結合PDFメーカー | Photo to PDF</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- jsPDF Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- SortableJS for smooth drag-and-drop reordering on both PC and Mobile -->
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans JP', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col selection:bg-brand-100 selection:text-brand-700">
+
+    <!-- ヘッダー -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-brand-500/20">
+                    <i data-lucide="file-image" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">写真結合PDFメーカー</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">サーバー送信なし・ブラウザ完結で安全に写真をPDF化</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-full">
+                <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
+                <span>ローカル処理で安全</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+
+            <!-- 左カラム：アップロード＆画像リスト管理 (7カラム) -->
+            <div class="lg:col-span-7 xl:col-span-8 space-y-6">
+                
+                <!-- ドロップゾーン -->
+                <div id="drop-zone" class="relative group bg-white border-2 border-dashed border-slate-300 hover:border-brand-500 rounded-2xl p-6 sm:p-10 text-center transition-all duration-200 cursor-pointer shadow-sm hover:shadow-md">
+                    <input type="file" id="file-input" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" class="hidden">
+                    <div class="flex flex-col items-center justify-center space-y-3">
+                        <div class="w-14 h-14 rounded-2xl bg-brand-50 text-brand-600 group-hover:scale-110 group-hover:bg-brand-600 group-hover:text-white transition-all duration-200 flex items-center justify-center">
+                            <i data-lucide="upload-cloud" class="w-7 h-7"></i>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-base sm:text-lg font-semibold text-slate-800">
+                                ここに写真をドラッグ＆ドロップ
+                            </p>
+                            <p class="text-xs sm:text-sm text-slate-500">
+                                または <span class="text-brand-600 font-semibold underline decoration-brand-300 underline-offset-2">ファイルを選択</span>（JPEG, PNG, WebP 対応・複数選択可）
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 画像一覧ヘッダー＆ツールバー -->
+                <div id="list-header" class="hidden flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center gap-2.5">
+                        <span class="inline-flex items-center justify-center px-2.5 py-1 text-xs font-bold bg-brand-100 text-brand-700 rounded-lg" id="image-count-badge">0枚</span>
+                        <h2 class="text-sm sm:text-base font-bold text-slate-800">選択中の写真</h2>
+                        <span class="text-xs text-slate-400 hidden sm:inline">（ドラッグまたは矢印で並び替え）</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="add-more-btn" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-xl transition-colors">
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                            <span>写真を追加</span>
+                        </button>
+                        <button type="button" id="clear-all-btn" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            <span>すべてクリア</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 空状態メッセージ -->
+                <div id="empty-state" class="bg-white/60 border border-slate-200/80 rounded-2xl p-8 text-center">
+                    <p class="text-sm text-slate-500">まだ写真が追加されていません。上のエリアから写真を追加してください。</p>
+                </div>
+
+                <!-- 画像プレビューグリッド -->
+                <div id="image-list" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 xl:grid-cols-4 gap-4">
+                    <!-- JSで動的にカードを追加 -->
+                </div>
+            </div>
+
+            <!-- 右カラム：PDF出力設定パネル (5カラム) -->
+            <div class="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-24 space-y-6">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-5 py-4 bg-slate-50/80 border-b border-slate-200 flex items-center gap-2">
+                        <i data-lucide="sliders-horizontal" class="w-5 h-5 text-brand-600"></i>
+                        <h2 class="font-bold text-slate-800">PDF出力設定</h2>
+                    </div>
+
+                    <div class="p-5 space-y-5">
+                        <!-- 1. 結合モード選択 -->
+                        <div class="space-y-2.5">
+                            <label class="block text-sm font-semibold text-slate-700">結合モード</label>
+                            <div class="grid grid-cols-1 gap-2.5">
+                                <!-- モードA: 複数ページ -->
+                                <label class="relative flex items-start p-3.5 rounded-xl border-2 cursor-pointer transition-all border-brand-600 bg-brand-50/40" id="mode-card-multi">
+                                    <input type="radio" name="mergeMode" value="multi" checked class="sr-only">
+                                    <div class="flex items-center gap-3 w-full">
+                                        <div class="w-9 h-9 rounded-lg bg-brand-100 text-brand-600 flex items-center justify-center shrink-0">
+                                            <i data-lucide="files" class="w-5 h-5"></i>
+                                        </div>
+                                        <div class="flex-1 min-w-0">
+                                            <div class="text-sm font-bold text-slate-900">複数ページに分割（1枚1ページ）</div>
+                                            <div class="text-xs text-slate-500 mt-0.5">各画像をそれぞれ独立したページに配置</div>
+                                        </div>
+                                        <div class="w-5 h-5 rounded-full border-2 border-brand-600 flex items-center justify-center shrink-0 mode-radio-indicator">
+                                            <div class="w-2.5 h-2.5 rounded-full bg-brand-600"></div>
+                                        </div>
+                                    </div>
+                                </label>
+
+                                <!-- モードB: 縦に長く繋げる -->
+                                <label class="relative flex items-start p-3.5 rounded-xl border-2 cursor-pointer transition-all border-slate-200 hover:border-slate-300 bg-white" id="mode-card-stitch">
+                                    <input type="radio" name="mergeMode" value="stitch" class="sr-only">
+                                    <div class="flex items-center gap-3 w-full">
+                                        <div class="w-9 h-9 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                                            <i data-lucide="move-vertical" class="w-5 h-5"></i>
+                                        </div>
+                                        <div class="flex-1 min-w-0">
+                                            <div class="text-sm font-bold text-slate-900">縦に長く繋げる（1枚の長いページ）</div>
+                                            <div class="text-xs text-slate-500 mt-0.5">幅を揃えて縦方向に1枚の連続ページとして連結</div>
+                                        </div>
+                                        <div class="w-5 h-5 rounded-full border-2 border-slate-300 flex items-center justify-center shrink-0 mode-radio-indicator">
+                                            <div class="w-2.5 h-2.5 rounded-full bg-transparent"></div>
+                                        </div>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <hr class="border-slate-100">
+
+                        <!-- 2. 用紙サイズ設定（複数ページモード時のみ表示） -->
+                        <div id="multi-page-options" class="space-y-4">
+                            <div class="space-y-1.5">
+                                <label for="page-size" class="block text-sm font-semibold text-slate-700">用紙サイズ</label>
+                                <select id="page-size" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20">
+                                    <option value="a4" selected>A4（210 × 297 mm）</option>
+                                    <option value="letter">レター（215.9 × 279.4 mm）</option>
+                                    <option value="fit">画像サイズに合わせる（余白なし原寸比率）</option>
+                                </select>
+                            </div>
+
+                            <!-- 向き設定（A4/レター時のみ有効） -->
+                            <div id="orientation-group" class="space-y-1.5">
+                                <label class="block text-sm font-semibold text-slate-700">ページの向き</label>
+                                <div class="grid grid-cols-3 gap-2">
+                                    <button type="button" data-orientation="auto" class="orient-btn py-2 px-2 text-xs font-semibold rounded-xl border-2 border-brand-600 bg-brand-50 text-brand-700 transition-all">
+                                        自動判定
+                                    </button>
+                                    <button type="button" data-orientation="p" class="orient-btn py-2 px-2 text-xs font-semibold rounded-xl border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all">
+                                        縦長 (Portrait)
+                                    </button>
+                                    <button type="button" data-orientation="l" class="orient-btn py-2 px-2 text-xs font-semibold rounded-xl border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all">
+                                        横長 (Landscape)
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 縦連結モード時の情報表示 -->
+                        <div id="stitch-page-options" class="hidden space-y-2 bg-indigo-50/70 border border-indigo-100 rounded-xl p-3.5">
+                            <div class="flex items-start gap-2.5">
+                                <i data-lucide="info" class="w-4 h-4 text-brand-600 shrink-0 mt-0.5"></i>
+                                <p class="text-xs text-slate-600 leading-relaxed">
+                                    すべての写真の横幅を自動的に統一し、縦方向に繋げた1ページのカスタムサイズPDFを生成します（レシートや長文スクリーンショットの結合に最適）。
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- 3. 余白設定 -->
+                        <div id="margin-group" class="space-y-1.5">
+                            <label class="block text-sm font-semibold text-slate-700" id="margin-label">余白（マージン）</label>
+                            <div class="grid grid-cols-3 gap-2">
+                                <button type="button" data-margin="none" class="margin-btn py-2 px-2 text-xs font-semibold rounded-xl border-2 border-brand-600 bg-brand-50 text-brand-700 transition-all">
+                                    なし (0mm)
+                                </button>
+                                <button type="button" data-margin="small" class="margin-btn py-2 px-2 text-xs font-semibold rounded-xl border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all">
+                                    小 (5mm)
+                                </button>
+                                <button type="button" data-margin="medium" class="margin-btn py-2 px-2 text-xs font-semibold rounded-xl border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all">
+                                    中 (15mm)
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 4. ファイル名指定 -->
+                        <div class="space-y-1.5">
+                            <label for="pdf-filename" class="block text-sm font-semibold text-slate-700">出力ファイル名</label>
+                            <div class="relative flex items-center">
+                                <input type="text" id="pdf-filename" value="combined_images" placeholder="combined_images" class="w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-14 py-2.5 text-sm text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20">
+                                <span class="absolute right-3.5 text-xs font-semibold text-slate-400 select-none">.pdf</span>
+                            </div>
+                        </div>
+
+                        <!-- 5. 生成実行ボタン -->
+                        <div class="pt-2">
+                            <button type="button" id="generate-pdf-btn" disabled class="w-full py-3.5 px-5 rounded-xl font-bold text-sm sm:text-base text-white bg-brand-600 hover:bg-brand-700 disabled:bg-slate-300 disabled:cursor-not-allowed shadow-lg shadow-brand-600/20 disabled:shadow-none transition-all flex items-center justify-center gap-2">
+                                <i data-lucide="file-down" class="w-5 h-5"></i>
+                                <span>PDFを作成してダウンロード</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- フッター -->
+    <footer class="bg-white border-t border-slate-200 py-4 mt-12">
+        <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-400">
+            すべての画像処理・PDF生成はお使いのブラウザ内で行われ、外部サーバーへ送信されることはありません。
+        </div>
+    </footer>
+
+    <!-- ローディングオーバーレイ -->
+    <div id="loading-overlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex-col items-center justify-center p-4">
+        <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl space-y-4">
+            <div class="w-12 h-12 border-4 border-brand-200 border-t-brand-600 rounded-full animate-spin mx-auto"></div>
+            <div class="space-y-1">
+                <h3 class="text-base font-bold text-slate-900">PDFを作成しています...</h3>
+                <p id="loading-status" class="text-xs text-slate-500">画像を読み込み中 (0 / 0)</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- カスタム確認モーダル（すべてクリア用・alert/confirm不使用） -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl space-y-4">
+            <div class="flex items-center gap-3 text-rose-600">
+                <div class="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <h3 class="text-base font-bold text-slate-900">すべての写真を削除しますか？</h3>
+            </div>
+            <p class="text-sm text-slate-600">追加されたすべての画像がリストからクリアされます。</p>
+            <div class="flex items-center justify-end gap-2.5 pt-2">
+                <button type="button" id="cancel-clear-btn" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">キャンセル</button>
+                <button type="button" id="confirm-clear-btn" class="px-4 py-2 text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition-colors">すべて削除</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- トースト通知コンテナ -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <script>
+        // アイコン初期化
+        lucide.createIcons();
+
+        // アプリケーション状態管理
+        const state = {
+            images: [], // { id, file, url, name, width, height }
+            mergeMode: 'multi', // 'multi' | 'stitch'
+            pageSize: 'a4',     // 'a4' | 'letter' | 'fit'
+            orientation: 'auto',// 'auto' | 'p' | 'l'
+            margin: 'none',     // 'none' | 'small' | 'medium'
+        };
+
+        // DOM要素の参照
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const imageListEl = document.getElementById('image-list');
+        const listHeaderEl = document.getElementById('list-header');
+        const emptyStateEl = document.getElementById('empty-state');
+        const imageCountBadge = document.getElementById('image-count-badge');
+        const addMoreBtn = document.getElementById('add-more-btn');
+        const clearAllBtn = document.getElementById('clear-all-btn');
+        const generatePdfBtn = document.getElementById('generate-pdf-btn');
+
+        // 設定関連DOM
+        const modeCardMulti = document.getElementById('mode-card-multi');
+        const modeCardStitch = document.getElementById('mode-card-stitch');
+        const multiPageOptions = document.getElementById('multi-page-options');
+        const stitchPageOptions = document.getElementById('stitch-page-options');
+        const pageSizeSelect = document.getElementById('page-size');
+        const orientationGroup = document.getElementById('orientation-group');
+        const marginGroup = document.getElementById('margin-group');
+        const marginLabel = document.getElementById('margin-label');
+        const pdfFilenameInput = document.getElementById('pdf-filename');
+
+        // モーダル・オーバーレイ関連DOM
+        const loadingOverlay = document.getElementById('loading-overlay');
+        const loadingStatus = document.getElementById('loading-status');
+        const confirmModal = document.getElementById('confirm-modal');
+        const cancelClearBtn = document.getElementById('cancel-clear-btn');
+        const confirmClearBtn = document.getElementById('confirm-clear-btn');
+        const toastContainer = document.getElementById('toast-container');
+
+        /**
+         * トースト通知を表示する関数
+         */
+        function showToast(message, type = 'info') {
+            const toast = document.createElement('div');
+            const styles = {
+                success: 'bg-emerald-600 text-white shadow-emerald-600/20',
+                error: 'bg-rose-600 text-white shadow-rose-600/20',
+                info: 'bg-slate-800 text-white shadow-slate-800/20'
+            };
+            const icons = {
+                success: 'check-circle-2',
+                error: 'alert-circle',
+                info: 'info'
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium transform transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+            toast.innerHTML = `
+                <i data-lucide="${icons[type] || icons.info}" class="w-5 h-5 shrink-0"></i>
+                <span class="flex-1">${message}</span>
+            `;
+            toastContainer.appendChild(toast);
+            lucide.createIcons({ root: toast });
+
+            // アニメーション表示
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            // 3.5秒後に自動消去
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        /**
+         * SortableJSの初期化（ドラッグ＆ドロップ並び替え）
+         */
+        const sortable = new Sortable(imageListEl, {
+            animation: 200,
+            ghostClass: 'opacity-40',
+            dragClass: 'scale-105',
+            handle: '.drag-handle',
+            onEnd: function (evt) {
+                const { oldIndex, newIndex } = evt;
+                if (oldIndex === newIndex || oldIndex === undefined || newIndex === undefined) return;
+                
+                // state.images配列の順序を同期
+                const movedItem = state.images.splice(oldIndex, 1)[0];
+                state.images.splice(newIndex, 0, movedItem);
+                renderImageList();
+            }
+        });
+
+        /**
+         * 画像ファイルの読み込みとメタデータ（幅・高さ）の取得
+         */
+        function loadImageFile(file) {
+            return new Promise((resolve, reject) => {
+                if (!file.type.startsWith('image/')) {
+                    reject(new Error('画像ファイルではありません'));
+                    return;
+                }
+                const url = URL.createObjectURL(file);
+                const img = new Image();
+                img.onload = () => {
+                    resolve({
+                        id: crypto.randomUUID ? crypto.randomUUID() : Date.now() + Math.random().toString(36).slice(2),
+                        file,
+                        url,
+                        name: file.name,
+                        width: img.naturalWidth,
+                        height: img.naturalHeight
+                    });
+                };
+                img.onerror = () => {
+                    URL.revokeObjectURL(url);
+                    reject(new Error(`${file.name} の読み込みに失敗しました`));
+                };
+                img.src = url;
+            });
+        }
+
+        /**
+         * 複数ファイルの追加処理
+         */
+        async function handleFiles(fileList) {
+            const files = Array.from(fileList);
+            if (files.length === 0) return;
+
+            let addedCount = 0;
+            let errorCount = 0;
+
+            for (const file of files) {
+                try {
+                    const imgData = await loadImageFile(file);
+                    state.images.push(imgData);
+                    addedCount++;
+                } catch (err) {
+                    console.error(err);
+                    errorCount++;
+                }
+            }
+
+            if (addedCount > 0) {
+                renderImageList();
+                showToast(`${addedCount}枚の写真を追加しました`, 'success');
+            }
+            if (errorCount > 0) {
+                showToast(`${errorCount}件の非対応ファイルをスキップしました`, 'error');
+            }
+        }
+
+        /**
+         * 画像リストの描画更新
+         */
+        function renderImageList() {
+            const count = state.images.length;
+            imageCountBadge.textContent = `${count}枚`;
+
+            if (count === 0) {
+                listHeaderEl.classList.add('hidden');
+                listHeaderEl.classList.remove('flex');
+                emptyStateEl.classList.remove('hidden');
+                generatePdfBtn.disabled = true;
+                imageListEl.innerHTML = '';
+                return;
+            }
+
+            listHeaderEl.classList.remove('hidden');
+            listHeaderEl.classList.add('flex');
+            emptyStateEl.classList.add('hidden');
+            generatePdfBtn.disabled = false;
+
+            imageListEl.innerHTML = state.images.map((img, index) => `
+                <div class="group relative bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col" data-id="${img.id}">
+                    <!-- 順番バッジ -->
+                    <div class="absolute top-2.5 left-2.5 z-10 w-7 h-7 rounded-lg bg-slate-900/75 backdrop-blur-xs text-white text-xs font-bold flex items-center justify-center shadow-xs">
+                        ${index + 1}
+                    </div>
+
+                    <!-- 個別削除ボタン -->
+                    <button type="button" onclick="removeImage('${img.id}')" title="削除" class="absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-lg bg-white/90 hover:bg-rose-600 text-slate-600 hover:text-white backdrop-blur-xs flex items-center justify-center shadow-xs transition-colors">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+
+                    <!-- サムネイル画像（ドラッグハンドル兼任） -->
+                    <div class="drag-handle cursor-grab active:cursor-grabbing aspect-[4/3] bg-slate-100 overflow-hidden relative flex items-center justify-center p-2">
+                        <img src="${img.url}" alt="${img.name}" class="max-w-full max-h-full object-contain rounded-md select-none pointer-events-none">
+                    </div>
+
+                    <!-- カード下部情報＆並び替えボタン -->
+                    <div class="p-2.5 bg-white border-t border-slate-100 flex items-center justify-between gap-1.5">
+                        <div class="min-w-0 flex-1">
+                            <p class="text-xs font-medium text-slate-700 truncate" title="${img.name}">${img.name}</p>
+                            <p class="text-[10px] text-slate-400">${img.width} × ${img.height}px</p>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" onclick="moveImage(${index}, -1)" ${index === 0 ? 'disabled' : ''} title="前へ移動" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-brand-600 disabled:opacity-30 disabled:pointer-events-none transition-colors">
+                                <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                            </button>
+                            <button type="button" onclick="moveImage(${index}, 1)" ${index === count - 1 ? 'disabled' : ''} title="後ろへ移動" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-brand-600 disabled:opacity-30 disabled:pointer-events-none transition-colors">
+                                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+            lucide.createIcons({ root: imageListEl });
+        }
+
+        /**
+         * 画像の順序入れ替え（ボタン操作）
+         */
+        window.moveImage = function(index, direction) {
+            const targetIndex = index + direction;
+            if (targetIndex < 0 || targetIndex >= state.images.length) return;
+            const temp = state.images[index];
+            state.images[index] = state.images[targetIndex];
+            state.images[targetIndex] = temp;
+            renderImageList();
+        };
+
+        /**
+         * 画像の個別削除
+         */
+        window.removeImage = function(id) {
+            const index = state.images.findIndex(img => img.id === id);
+            if (index !== -1) {
+                URL.revokeObjectURL(state.images[index].url);
+                state.images.splice(index, 1);
+                renderImageList();
+            }
+        };
+
+        /**
+         * すべてクリア処理
+         */
+        function clearAllImages() {
+            state.images.forEach(img => URL.revokeObjectURL(img.url));
+            state.images = [];
+            renderImageList();
+            confirmModal.classList.add('hidden');
+            confirmModal.classList.remove('flex');
+            showToast('すべての写真をクリアしました', 'info');
+        }
+
+        // --- イベントリスナー設定：アップロード関連 ---
+        dropZone.addEventListener('click', () => fileInput.click());
+        addMoreBtn.addEventListener('click', () => fileInput.click());
+
+        fileInput.addEventListener('change', (e) => {
+            handleFiles(e.target.files);
+            fileInput.value = ''; // 同じファイルを再選択できるようにリセット
+        });
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('border-brand-500', 'bg-brand-50/50');
+        });
+
+        dropZone.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('border-brand-500', 'bg-brand-50/50');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('border-brand-500', 'bg-brand-50/50');
+            if (e.dataTransfer.files) {
+                handleFiles(e.dataTransfer.files);
+            }
+        });
+
+        // クリア確認モーダル制御
+        clearAllBtn.addEventListener('click', () => {
+            confirmModal.classList.remove('hidden');
+            confirmModal.classList.add('flex');
+        });
+        cancelClearBtn.addEventListener('click', () => {
+            confirmModal.classList.add('hidden');
+            confirmModal.classList.remove('flex');
+        });
+        confirmClearBtn.addEventListener('click', clearAllImages);
+
+        // --- イベントリスナー設定：PDF出力オプション ---
+        function updateSettingsUI() {
+            // 結合モードのスタイル更新
+            if (state.mergeMode === 'multi') {
+                modeCardMulti.className = 'relative flex items-start p-3.5 rounded-xl border-2 cursor-pointer transition-all border-brand-600 bg-brand-50/40';
+                modeCardMulti.querySelector('.mode-radio-indicator').className = 'w-5 h-5 rounded-full border-2 border-brand-600 flex items-center justify-center shrink-0 mode-radio-indicator';
+                modeCardMulti.querySelector('.mode-radio-indicator div').className = 'w-2.5 h-2.5 rounded-full bg-brand-600';
+
+                modeCardStitch.className = 'relative flex items-start p-3.5 rounded-xl border-2 cursor-pointer transition-all border-slate-200 hover:border-slate-300 bg-white';
+                modeCardStitch.querySelector('.mode-radio-indicator').className = 'w-5 h-5 rounded-full border-2 border-slate-300 flex items-center justify-center shrink-0 mode-radio-indicator';
+                modeCardStitch.querySelector('.mode-radio-indicator div').className = 'w-2.5 h-2.5 rounded-full bg-transparent';
+
+                multiPageOptions.classList.remove('hidden');
+                stitchPageOptions.classList.add('hidden');
+                marginLabel.textContent = '余白（ページマージン）';
+
+                // 「画像サイズに合わせる」選択時は向き・余白を無効化
+                if (state.pageSize === 'fit') {
+                    orientationGroup.classList.add('opacity-40', 'pointer-events-none');
+                    marginGroup.classList.add('opacity-40', 'pointer-events-none');
+                } else {
+                    orientationGroup.classList.remove('opacity-40', 'pointer-events-none');
+                    marginGroup.classList.remove('opacity-40', 'pointer-events-none');
+                }
+            } else {
+                modeCardStitch.className = 'relative flex items-start p-3.5 rounded-xl border-2 cursor-pointer transition-all border-brand-600 bg-brand-50/40';
+                modeCardStitch.querySelector('.mode-radio-indicator').className = 'w-5 h-5 rounded-full border-2 border-brand-600 flex items-center justify-center shrink-0 mode-radio-indicator';
+                modeCardStitch.querySelector('.mode-radio-indicator div').className = 'w-2.5 h-2.5 rounded-full bg-brand-600';
+
+                modeCardMulti.className = 'relative flex items-start p-3.5 rounded-xl border-2 cursor-pointer transition-all border-slate-200 hover:border-slate-300 bg-white';
+                modeCardMulti.querySelector('.mode-radio-indicator').className = 'w-5 h-5 rounded-full border-2 border-slate-300 flex items-center justify-center shrink-0 mode-radio-indicator';
+                modeCardMulti.querySelector('.mode-radio-indicator div').className = 'w-2.5 h-2.5 rounded-full bg-transparent';
+
+                multiPageOptions.classList.add('hidden');
+                stitchPageOptions.classList.remove('hidden');
+                marginGroup.classList.remove('opacity-40', 'pointer-events-none');
+                marginLabel.textContent = '写真間の隙間・余白';
+            }
+        }
+
+        document.querySelectorAll('input[name="mergeMode"]').forEach(radio => {
+            radio.addEventListener('change', (e) => {
+                state.mergeMode = e.target.value;
+                updateSettingsUI();
+            });
+        });
+
+        pageSizeSelect.addEventListener('change', (e) => {
+            state.pageSize = e.target.value;
+            updateSettingsUI();
+        });
+
+        document.querySelectorAll('.orient-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.orientation = btn.dataset.orientation;
+                document.querySelectorAll('.orient-btn').forEach(b => {
+                    b.className = 'orient-btn py-2 px-2 text-xs font-semibold rounded-xl border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all';
+                });
+                btn.className = 'orient-btn py-2 px-2 text-xs font-semibold rounded-xl border-2 border-brand-600 bg-brand-50 text-brand-700 transition-all';
+            });
+        });
+
+        document.querySelectorAll('.margin-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.margin = btn.dataset.margin;
+                document.querySelectorAll('.margin-btn').forEach(b => {
+                    b.className = 'margin-btn py-2 px-2 text-xs font-semibold rounded-xl border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all';
+                });
+                btn.className = 'margin-btn py-2 px-2 text-xs font-semibold rounded-xl border-2 border-brand-600 bg-brand-50 text-brand-700 transition-all';
+            });
+        });
+
+        /**
+         * 画像をCanvas経由で正規化（EXIF回転の自動反映 & WebP等のJPEG変換対応）
+         */
+        function prepareImageForPdf(imgObj) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = img.naturalWidth;
+                    canvas.height = img.naturalHeight;
+                    const ctx = canvas.getContext('2d');
+                    // 透過PNGやWebPの背景が黒くならないよう白で塗りつぶし
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.drawImage(img, 0, 0);
+                    
+                    // 高品質JPEG DataURLとして出力（軽量かつjsPDFで確実に扱える形式）
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+                    resolve({
+                        dataUrl,
+                        width: canvas.width,
+                        height: canvas.height
+                    });
+                };
+                img.onerror = reject;
+                img.src = imgObj.url;
+            });
+        }
+
+        /**
+         * PDF生成メイン処理
+         */
+        async function generatePDF() {
+            if (state.images.length === 0) return;
+
+            const { jsPDF } = window.jspdf;
+            loadingOverlay.classList.remove('hidden');
+            loadingOverlay.classList.add('flex');
+
+            // UI描画を確実に反映させるための短い待機
+            await new Promise(r => setTimeout(r, 50));
+
+            try {
+                const total = state.images.length;
+                const marginMap = { none: 0, small: 5, medium: 15 }; // mm単位
+                const marginMm = marginMap[state.margin] || 0;
+
+                // 全画像をCanvas経由で正規化読み込み
+                const preparedImages = [];
+                for (let i = 0; i < total; i++) {
+                    loadingStatus.textContent = `画像を処理中 (${i + 1} / ${total})`;
+                    await new Promise(r => setTimeout(r, 10));
+                    const pImg = await prepareImageForPdf(state.images[i]);
+                    preparedImages.push(pImg);
+                }
+
+                loadingStatus.textContent = 'PDFドキュメントを構築中...';
+                await new Promise(r => setTimeout(r, 20));
+
+                let doc;
+
+                if (state.mergeMode === 'multi') {
+                    // ==========================================
+                    // モードA：複数ページに分割（1枚1ページ）
+                    // ==========================================
+                    const pageDimensions = {
+                        a4: [210, 297],
+                        letter: [215.9, 279.4]
+                    };
+
+                    preparedImages.forEach((img, idx) => {
+                        let pageW, pageH, orient;
+
+                        if (state.pageSize === 'fit') {
+                            // 画像のアスペクト比・ピクセルサイズに合わせたカスタムページ
+                            // 1px = 0.264583mm (96dpi基準)
+                            const pxToMm = 0.264583;
+                            pageW = img.width * pxToMm;
+                            pageH = img.height * pxToMm;
+                            orient = pageW > pageH ? 'l' : 'p';
+
+                            if (idx === 0) {
+                                doc = new jsPDF({ orientation: orient, unit: 'mm', format: [pageW, pageH] });
+                            } else {
+                                doc.addPage([pageW, pageH], orient);
+                            }
+                            doc.addImage(img.dataUrl, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
+                        } else {
+                            // A4 または レターサイズ
+                            const [baseW, baseH] = pageDimensions[state.pageSize];
+                            if (state.orientation === 'auto') {
+                                orient = img.width > img.height ? 'l' : 'p';
+                            } else {
+                                orient = state.orientation;
+                            }
+
+                            pageW = orient === 'p' ? baseW : baseH;
+                            pageH = orient === 'p' ? baseH : baseW;
+
+                            if (idx === 0) {
+                                doc = new jsPDF({ orientation: orient, unit: 'mm', format: [pageW, pageH] });
+                            } else {
+                                doc.addPage([pageW, pageH], orient);
+                            }
+
+                            // 余白を引いた描画可能領域
+                            const availW = Math.max(10, pageW - marginMm * 2);
+                            const availH = Math.max(10, pageH - marginMm * 2);
+
+                            // アスペクト比を維持して中央配置
+                            const ratio = Math.min(availW / img.width, availH / img.height);
+                            const drawW = img.width * ratio;
+                            const drawH = img.height * ratio;
+                            const offsetX = (pageW - drawW) / 2;
+                            const offsetY = (pageH - drawH) / 2;
+
+                            doc.addImage(img.dataUrl, 'JPEG', offsetX, offsetY, drawW, drawH, undefined, 'FAST');
+                        }
+                    });
+
+                } else {
+                    // ==========================================
+                    // モードB：縦に長く繋げる（1枚の長いページ）
+                    // ==========================================
+                    // 基準となる横幅をA4幅(210mm)に設定し、すべての画像をその幅に合わせてスケーリング
+                    const targetPageW = 210; // mm
+                    const contentW = Math.max(20, targetPageW - marginMm * 2);
+
+                    // 各画像を統一幅に合わせた際の高さを計算
+                    const scaledItems = preparedImages.map(img => {
+                        const scale = contentW / img.width;
+                        return {
+                            ...img,
+                            drawW: contentW,
+                            drawH: img.height * scale
+                        };
+                    });
+
+                    // 全体の高さを算出（上下余白 + 画像間の余白）
+                    const totalImagesH = scaledItems.reduce((sum, item) => sum + item.drawH, 0);
+                    const totalGapsH = marginMm * (scaledItems.length + 1);
+                    const totalPageH = totalImagesH + totalGapsH;
+
+                    const orient = targetPageW > totalPageH ? 'l' : 'p';
+                    doc = new jsPDF({
+                        orientation: orient,
+                        unit: 'mm',
+                        format: [targetPageW, totalPageH]
+                    });
+
+                    let currentY = marginMm;
+                    scaledItems.forEach(item => {
+                        doc.addImage(item.dataUrl, 'JPEG', marginMm, currentY, item.drawW, item.drawH, undefined, 'FAST');
+                        currentY += item.drawH + marginMm;
+                    });
+                }
+
+                // ファイル名のサニタイズと拡張子付与
+                let rawName = pdfFilenameInput.value.trim() || 'combined_images';
+                rawName = rawName.replace(/[\\/:*?"<>|]/g, '_');
+                if (!rawName.toLowerCase().endsWith('.pdf')) {
+                    rawName += '.pdf';
+                }
+
+                doc.save(rawName);
+                showToast(`「${rawName}」をダウンロードしました！`, 'success');
+
+            } catch (error) {
+                console.error('PDF Generation Error:', error);
+                showToast('PDFの作成中にエラーが発生しました。画像のサイズや枚数を調整してお試しください。', 'error');
+            } finally {
+                loadingOverlay.classList.add('hidden');
+                loadingOverlay.classList.remove('flex');
+            }
+        }
+
+        generatePdfBtn.addEventListener('click', generatePDF);
+
+        // 初期UI状態反映
+        updateSettingsUI();
+    </script>
+</body>
+</html>
