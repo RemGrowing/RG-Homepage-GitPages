@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f9fc">
+  <meta name="description" content="RG-SingingAI — an independent project exploring AI singing voice generation and vocal identity.">
+  <title>RG-SingingAI — Voice, Reimagined.</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
+  <header class="site-header">
+    <a class="brand" href="#top" aria-label="RG-SingingAI Home">
+      <img src="assets/images/rg-singingai-logo.svg" alt="RG-SingingAI logo">
+      <span>RG<span class="brand-dash">/</span>SINGING<span class="brand-ai">AI</span></span>
+    </a>
+    <div class="language-switch" role="group" aria-label="Language"><button type="button" class="lang-button is-active" data-lang="en" aria-pressed="true">EN</button><span>/</span><button type="button" class="lang-button" data-lang="ja" aria-pressed="false">日本語</button></div>
+    <button class="menu-toggle" aria-label="Open menu" aria-expanded="false"><span></span><span></span></button>
+    <nav class="nav">
+      <a href="../../index.html">RG-Project</a><a href="#about">ABOUT</a><a href="#pipeline">PIPELINE</a><a href="#development">DEVELOPMENT</a><a href="#technology">TECHNOLOGY</a><a href="#repository">REPOSITORY</a>
+      <a class="nav-github" href="https://github.com/RemGrowing/RG-SingingAI" target="_blank" rel="noopener noreferrer">GitHub <span>↗</span></a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="status-dot"></span> INDEPENDENT AI RESEARCH PROJECT</div>
+        <h1>Give a voice<br>to <span>every melody.</span></h1>
+        <p class="hero-lead">A voice with its own identity.</p>
+        <p class="hero-description">An independent project exploring how AI can capture the nuances of a human voice — timbre, intonation, and breath — and express them as singing.</p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#about">Explore the project <span>↓</span></a>
+          <a class="button button-quiet" href="https://github.com/RemGrowing/RG-SingingAI" target="_blank" rel="noopener noreferrer">View on GitHub <span>↗</span></a>
+        </div>
+        <div class="hero-meta"><span>PROJECT <b>RG-SINGINGAI</b></span><i></i><span>STATUS <b class="status-text">IN DEVELOPMENT</b></span></div>
+      </div>
+      <div class="hero-visual">
+        <div class="visual-orbit orbit-one"></div><div class="visual-orbit orbit-two"></div>
+        <div class="visual-card">
+          <div class="visual-card-top"><span>VOICE ANALYSIS / 001</span><span class="live-mark">● CONCEPT</span></div>
+          <img src="assets/images/rg-singingai-logo.svg" alt="RG-SingingAI 4:3 project emblem" class="hero-logo">
+          <div class="waveform" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <div class="visual-card-bottom"><span>VOICE CHARACTER</span><strong>01 — HUMAN EXPRESSION</strong></div>
+        </div>
+        <div class="float-tag tag-a"><span>01</span> TIMBRE</div><div class="float-tag tag-b"><span>02</span> INTONATION</div><div class="float-tag tag-c"><span>03</span> BREATH</div>
+      </div>
+      <div class="scroll-cue"><span></span> SCROLL TO EXPLORE</div>
+    </section>
+
+    <section class="intro section-wrap" id="about">
+      <div class="section-index">01 / ABOUT</div>
+      <div class="intro-grid">
+        <div><p class="kicker">THE IDEA BEHIND THE PROJECT</p><h2>Not just a voice.<br><span>A singing identity.</span></h2></div>
+        <div class="intro-text"><p>RG-SingingAI explores AI-based singing voice generation that aims to preserve the recognizable qualities of a human voice.</p><p>Rather than focusing on pitch alone, the project considers timbre, intonation, and breath as parts of vocal expression. It explores a workflow involving recorded audio, musical data such as MIDI, dataset preparation, model training, and inference.</p><p class="note">Note: This project is under active development. Some items described here are goals for future implementation.</p></div>
+      </div>
+      <div class="feature-grid">
+        <article class="feature-card"><span class="feature-number">01</span><div class="feature-icon">〰</div><h3>Voice Timbre</h3><p>Explore ways to represent and preserve the texture and individuality of a voice.</p><span class="feature-line"></span></article>
+        <article class="feature-card"><span class="feature-number">02</span><div class="feature-icon">⌁</div><h3>Intonation</h3><p>Study pitch movement and phrasing to move toward more natural singing expression.</p><span class="feature-line"></span></article>
+        <article class="feature-card"><span class="feature-number">03</span><div class="feature-icon">◌</div><h3>Breath &amp; Detail</h3><p>Treat breath and subtle vocal nuances as important parts of expression.</p><span class="feature-line"></span></article>
+      </div>
+    </section>
+
+    <section class="pipeline-section" id="pipeline">
+      <div class="section-wrap">
+        <div class="section-index">02 / PIPELINE</div>
+        <div class="section-heading"><div><p class="kicker">FROM RECORDING TO GENERATION</p><h2>From human voice<br>to <span>AI expression.</span></h2></div><p class="heading-aside">An intended development workflow.<br>Each stage may change as research and implementation progress.</p></div>
+        <div class="pipeline">
+          <article class="pipeline-step"><div class="step-top"><span>STEP 01</span><span class="step-symbol">◉</span></div><h3>Record</h3><p>Record a reference voice in a format such as WAV to prepare source audio for experiments.</p><div class="step-foot">AUDIO INPUT</div></article>
+          <div class="pipeline-arrow">→</div>
+          <article class="pipeline-step"><div class="step-top"><span>STEP 02</span><span class="step-symbol">⌗</span></div><h3>Analyze</h3><p>Analyze audio characteristics and explore how they can be aligned with information such as MIDI.</p><div class="step-foot">FEATURE EXTRACTION</div></article>
+          <div class="pipeline-arrow">→</div>
+          <article class="pipeline-step"><div class="step-top"><span>STEP 03</span><span class="step-symbol">◇</span></div><h3>Train</h3><p>Use prepared data to train models and evaluate approaches for representing vocal characteristics.</p><div class="step-foot">MODEL TRAINING</div></article>
+          <div class="pipeline-arrow">→</div>
+          <article class="pipeline-step"><div class="step-top"><span>STEP 04</span><span class="step-symbol">♫</span></div><h3>Generate</h3><p>Run inference from input data and evaluate the quality of singing voice generation or conversion.</p><div class="step-foot">INFERENCE OUTPUT</div></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="roadmap section-wrap" id="development">
+      <div class="section-index">03 / DEVELOPMENT</div>
+      <div class="section-heading"><div><p class="kicker">A WORK IN PROGRESS</p><h2>Built step by step.</h2></div><p class="heading-aside">As an independent project, its scope and progress will evolve over time.</p></div>
+      <div class="roadmap-list">
+        <div class="roadmap-row"><span class="roadmap-state state-active">CURRENT</span><div><h3>Foundation &amp; experiments</h3><p>Establish the project foundation and explore audio-data handling and system structure.</p></div><span class="roadmap-index">01</span></div>
+        <div class="roadmap-row"><span class="roadmap-state">PLANNED</span><div><h3>Dataset preparation</h3><p>Organize recordings, extract features, and build datasets for training.</p></div><span class="roadmap-index">02</span></div>
+        <div class="roadmap-row"><span class="roadmap-state">PLANNED</span><div><h3>Model training &amp; inference</h3><p>Prepare model training and inference workflows, then evaluate generated results.</p></div><span class="roadmap-index">03</span></div>
+      </div>
+    </section>
+
+    <section class="tech-section" id="technology">
+      <div class="section-wrap tech-inner"><div><div class="section-index">04 / TECHNOLOGY</div><p class="kicker">TOOLS &amp; ENVIRONMENT</p><h2>Research powered<br>by <span>code.</span></h2></div><div class="tech-items"><div><b>PYTHON</b><span>Core development</span></div><div><b>PYTORCH</b><span>Deep learning framework</span></div><div><b>CUDA</b><span>GPU acceleration / recommended</span></div><div><b>WAV + MIDI</b><span>Audio and musical data</span></div><p class="tech-note">These are technologies and environments referenced by the README. Check the repository for current implementation status.</p></div></div>
+    </section>
+
+    <section class="repository section-wrap" id="repository">
+      <div class="repo-panel">
+        <div class="repo-glow"></div><div class="repo-content"><p class="kicker">OPEN DEVELOPMENT</p><h2>Follow the<br><span>evolution.</span></h2><p>Source code, setup instructions, and development updates are available on GitHub.</p><a class="button button-primary" href="https://github.com/RemGrowing/RG-SingingAI" target="_blank" rel="noopener noreferrer">Explore repository <span>↗</span></a></div>
+        <div class="repo-mark"><img src="assets/images/rg-singingai-logo.svg" alt="" /><span>RG-SINGINGAI</span><small>INDEPENDENT PROJECT</small></div>
+      </div>
+    </section>
+  </main>
+  <footer class="footer"><a class="brand footer-brand" href="#top"><img src="assets/images/rg-singingai-logo.svg" alt=""><span>RG<span class="brand-dash">/</span>SINGING<span class="brand-ai">AI</span></span></a><span class="footer-copy">© 2026 RemGrowing RG-Project/ RG-SingingAI</span><a href="https://github.com/RemGrowing/RG-SingingAI" target="_blank" rel="noopener noreferrer">GITHUB ↗</a></footer>
+  <script src="assets/js/main.js"></script>
+</body>
+</html>

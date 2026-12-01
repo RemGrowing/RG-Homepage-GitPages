@@ -1,0 +1,44 @@
+[
+  {
+    "image": "RG-SingingAI-logo.jpeg",
+    "title": "RG-SingingAI(TBD)",
+    "tags": [
+      "Python",
+      "PowerShell"
+    ],
+    "description": "AI-powered human voice synthesis model.",
+    "url": "works-pages/RG-SingingAI/index.html"
+  },
+  {
+    "image": "RG-isoAnalyzer-logo.jpeg",
+    "title": "Iso-Analyzer",
+    "tags": [
+      "HTML"
+    ],
+    "description": "ISO file analyzer and visualizer.",
+    "url": "https://github.com/RemGrowing/RG-isoAnalyzer"
+  },
+  {
+    "image": "RG-GGUFAnalyzer-logo.jpeg",
+    "title": "GGUF-Analyzer",
+    "tags": [
+      "C++",
+      "Python",
+      "PowerShell",
+      "CMake",
+      "Cuda",
+      "MySQL"
+    ],
+    "description": "GGUF file analyzer and visualizer.",
+    "url": "https://github.com/RemGrowing/RG-ggufAnalyzer"
+  },
+  {
+    "image": "DammyFileGenerator.jpeg",
+    "title": "DammyFile Generator",
+    "tags": [
+      "HTML"
+    ],
+    "description": "16mb .bin file generater.",
+    "url": "https://github.com/RemGrowing/RG-DammyFileGenerator"
+  }
+]
