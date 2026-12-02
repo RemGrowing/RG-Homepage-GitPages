@@ -1,5 +1,7 @@
 # RG Project — GitHub Pages version
 
+https://remgrowing.github.io/RG-Homepage-GitPages/
+
 This folder is a static conversion of the supplied `rg-homepage` PHP site. It keeps the existing layout, styles, motion effects, works/tools content, gallery, Perspective Remaker, and RG-SingingAI page. GitHub Pages serves the files directly; it does not run PHP.
 
 ## Edit site content
