@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>テキスト・ファイル トークナイザー (Token ID Converter)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        
+        /* トークンバッジのアニメーション */
+        .token-badge {
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+        }
+        .token-badge:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+            z-index: 10;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans antialiased">
+
+    <!-- トースト通知エリア (alertの代替) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ヘッダー -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-sm">
+                    <i data-lucide="cpu" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">トークン数値変換ツール</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">文章・ソースコードをLLMトークンID配列へリアルタイム変換</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <!-- エンジンステータスバッジ -->
+                <div id="engine-status" class="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                    <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                    <span>エンジン読込中...</span>
+                </div>
+
+                <!-- エンコーディング選択 -->
+                <div class="flex items-center gap-2">
+                    <label for="encoding-select" class="text-xs font-medium text-slate-600 hidden md:inline">モデル方式:</label>
+                    <select id="encoding-select" class="text-xs sm:text-sm bg-slate-100 border border-slate-300 text-slate-800 rounded-lg px-2.5 py-1.5 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 transition">
+                        <option value="o200k_base" selected>o200k_base (GPT-4o / o1 / o3)</option>
+                        <option value="cl100k_base">cl100k_base (GPT-4 / GPT-3.5)</option>
+                        <option value="p50k_base">p50k_base (Codex / text-davinci)</option>
+                        <option value="utf8_fallback">UTF-8 バイト列 (オフライン互換)</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- 左カラム：入力エリア (5カラム) -->
+            <section class="lg:col-span-5 flex flex-col gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                        <i data-lucide="file-text" class="w-5 h-5 text-indigo-600"></i>
+                        <span>テキスト・ファイル入力</span>
+                    </h2>
+                    <div class="flex items-center gap-1.5">
+                        <button id="btn-sample" type="button" class="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition flex items-center gap-1">
+                            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                            サンプル挿入
+                        </button>
+                        <button id="btn-clear" type="button" class="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 transition flex items-center gap-1">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            クリア
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ファイルドロップゾーン -->
+                <div id="drop-zone" class="relative border-2 border-dashed border-slate-300 rounded-xl p-4 text-center hover:border-indigo-400 hover:bg-indigo-50/40 transition cursor-pointer group">
+                    <input type="file" id="file-input" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" accept=".txt,.md,.csv,.json,.js,.ts,.jsx,.tsx,.py,.html,.css,.xml,.yaml,.yml,.log,.sql,.sh,.c,.cpp,.java,.go,.rs">
+                    <div class="flex flex-col items-center justify-center gap-1.5 pointer-events-none">
+                        <div class="p-2 rounded-full bg-slate-100 text-slate-500 group-hover:bg-indigo-100 group-hover:text-indigo-600 transition">
+                            <i data-lucide="upload-cloud" class="w-5 h-5"></i>
+                        </div>
+                        <p class="text-xs sm:text-sm font-medium text-slate-700">
+                            ファイルをドラッグ＆ドロップ または <span class="text-indigo-600 underline">ファイルを選択</span>
+                        </p>
+                        <p class="text-[11px] text-slate-400">
+                            対応形式: .txt, .md, .csv, .json, .js, .py, .html 等 (UTF-8テキスト)
+                        </p>
+                    </div>
+                </div>
+
+                <!-- 読み込んだファイル情報表示バー -->
+                <div id="file-info-bar" class="hidden items-center justify-between bg-indigo-50 border border-indigo-100 px-3 py-2 rounded-lg text-xs text-indigo-800">
+                    <div class="flex items-center gap-2 truncate">
+                        <i data-lucide="file-check" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+                        <span id="file-name-display" class="font-medium truncate">filename.txt</span>
+                        <span id="file-size-display" class="text-indigo-500 shrink-0">(0 KB)</span>
+                    </div>
+                    <button id="btn-remove-file" type="button" class="text-indigo-500 hover:text-indigo-800 p-1">
+                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+
+                <!-- テキスト入力エリア -->
+                <div class="flex flex-col gap-1.5">
+                    <div class="flex items-center justify-between">
+                        <label for="text-input" class="text-xs font-medium text-slate-600">変換する文章をペースト・入力:</label>
+                        <span id="live-char-hint" class="text-[11px] text-slate-400">0 文字</span>
+                    </div>
+                    <textarea id="text-input" rows="12" placeholder="ここに文章をペーストするか、上のエリアからテキストファイルを読み込んでください..." class="w-full p-3.5 text-sm font-mono bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition resize-y leading-relaxed"></textarea>
+                </div>
+
+                <!-- コントロールフッター（リアルタイム切替＆手動変換ボタン） -->
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                    <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                        <input type="checkbox" id="realtime-toggle" checked class="w-4 h-4 text-indigo-600 border-slate-300 rounded focus:ring-indigo-500">
+                        <span class="text-xs sm:text-sm font-medium text-slate-700">リアルタイム自動変換</span>
+                    </label>
+
+                    <button id="btn-convert" type="button" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition flex items-center gap-2">
+                        <i data-lucide="play" class="w-4 h-4"></i>
+                        <span>トークンへ変換</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- 右カラム：出力・可視化エリア (7カラム) -->
+            <section class="lg:col-span-7 flex flex-col gap-5">
+                
+                <!-- 統計サマリーカード (4グリッド) -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                        <span class="text-xs font-medium text-slate-500 flex items-center gap-1.5">
+                            <i data-lucide="hash" class="w-3.5 h-3.5 text-indigo-500"></i>
+                            総トークン数
+                        </span>
+                        <div class="mt-2 flex items-baseline gap-1">
+                            <span id="stat-tokens" class="text-2xl sm:text-3xl font-bold text-indigo-600 font-mono">0</span>
+                            <span class="text-xs text-slate-400">tokens</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                        <span class="text-xs font-medium text-slate-500 flex items-center gap-1.5">
+                            <i data-lucide="type" class="w-3.5 h-3.5 text-emerald-500"></i>
+                            文字数
+                        </span>
+                        <div class="mt-2 flex items-baseline gap-1">
+                            <span id="stat-chars" class="text-2xl sm:text-3xl font-bold text-slate-800 font-mono">0</span>
+                            <span class="text-xs text-slate-400">文字</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                        <span class="text-xs font-medium text-slate-500 flex items-center gap-1.5">
+                            <i data-lucide="align-left" class="w-3.5 h-3.5 text-amber-500"></i>
+                            単語 / 行数
+                        </span>
+                        <div class="mt-2 flex items-baseline gap-1.5">
+                            <span id="stat-words" class="text-xl sm:text-2xl font-bold text-slate-800 font-mono">0</span>
+                            <span class="text-xs text-slate-400">語 /</span>
+                            <span id="stat-lines" class="text-lg sm:text-xl font-semibold text-slate-600 font-mono">0</span>
+                            <span class="text-xs text-slate-400">行</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                        <span class="text-xs font-medium text-slate-500 flex items-center gap-1.5">
+                            <i data-lucide="hard-drive" class="w-3.5 h-3.5 text-rose-500"></i>
+                            UTF-8 バイト数
+                        </span>
+                        <div class="mt-2 flex items-baseline gap-1">
+                            <span id="stat-bytes" class="text-2xl sm:text-3xl font-bold text-slate-800 font-mono">0</span>
+                            <span class="text-xs text-slate-400">B</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- トークン分割ビュー (色分けバッジ) -->
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="layers" class="w-5 h-5 text-indigo-600"></i>
+                            <h2 class="text-base font-bold text-slate-800">トークン分割プレビュー</h2>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer text-xs text-slate-600 select-none">
+                                <input type="checkbox" id="show-id-inline" checked class="w-3.5 h-3.5 text-indigo-600 rounded border-slate-300">
+                                <span>バッジ内にID表示</span>
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer text-xs text-slate-600 select-none">
+                                <input type="checkbox" id="show-whitespace" checked class="w-3.5 h-3.5 text-indigo-600 rounded border-slate-300">
+                                <span>空白・改行記号を表示</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- 分割トークン描画コンテナ -->
+                    <div id="token-visual-container" class="min-h-[160px] max-h-[340px] overflow-y-auto p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex flex-wrap content-start gap-1.5 leading-normal">
+                        <div class="w-full h-32 flex flex-col items-center justify-center text-slate-400 text-sm gap-2">
+                            <i data-lucide="text-cursor-input" class="w-6 h-6 opacity-50"></i>
+                            <span>左側のフォームにテキストを入力すると、分割されたトークンが表示されます</span>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-slate-400 flex items-center justify-between">
+                        <span>※ 各バッジにマウスを乗せると、元の文字列とトークン数値IDの詳細を確認できます。</span>
+                        <span id="render-limit-notice" class="hidden text-amber-600 font-medium">※ 表示負荷軽減のため先頭2,000トークンのみ可視化中</span>
+                    </p>
+                </div>
+
+                <!-- トークン数値（ID）リスト出力 -->
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="binary" class="w-5 h-5 text-indigo-600"></i>
+                            <h2 class="text-base font-bold text-slate-800">トークン数値 (ID) リスト</h2>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <!-- フォーマット切替 -->
+                            <select id="format-select" class="text-xs bg-slate-100 border border-slate-300 text-slate-700 rounded-lg px-2.5 py-1.5 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="json" selected>JSON配列 [123, 456]</option>
+                                <option value="comma">カンマ区切り 123, 456</option>
+                                <option value="space">スペース区切り 123 456</option>
+                                <option value="newline">改行区切り (1行1ID)</option>
+                            </select>
+
+                            <!-- コピーボタン -->
+                            <button id="btn-copy-ids" type="button" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium rounded-lg transition flex items-center gap-1.5 shadow-sm">
+                                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                <span>IDをコピー</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="relative">
+                        <textarea id="token-ids-output" readonly rows="6" placeholder="[]" class="w-full p-3.5 text-xs sm:text-sm font-mono bg-slate-900 text-emerald-400 border border-slate-700 rounded-xl focus:outline-none resize-y leading-relaxed"></textarea>
+                    </div>
+                </div>
+
+            </section>
+        </div>
+    </main>
+
+    <!-- フッター -->
+    <footer class="bg-white border-t border-slate-200 py-4 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
+            <p>ブラウザ完結型トークナイザー（入力データは外部サーバーへ送信されません）</p>
+            <p>Powered by BPE Tokenizer (o200k_base / cl100k_base / p50k_base) & UTF-8 Fallback Engine</p>
+        </div>
+    </footer>
+
+    <!-- メインロジック (ES Module) -->
+    <script type="module">
+        // Lucideアイコンの初期化
+        if (window.lucide) {
+            window.lucide.createIcons();
+        }
+
+        // ==========================================
+        // 1. 状態管理とDOM要素の参照
+        // ==========================================
+        const state = {
+            tokenizers: {
+                o200k_base: null,
+                cl100k_base: null,
+                p50k_base: null
+            },
+            isBpeAvailable: false,
+            currentTokens: [],      // 数値配列: [15339, 1917, ...]
+            currentTokenPieces: [], // オブジェクト配列: [{ id: 15339, text: "Hello" }, ...]
+            debounceTimer: null
+        };
+
+        const els = {
+            engineStatus: document.getElementById('engine-status'),
+            encodingSelect: document.getElementById('encoding-select'),
+            dropZone: document.getElementById('drop-zone'),
+            fileInput: document.getElementById('file-input'),
+            fileInfoBar: document.getElementById('file-info-bar'),
+            fileNameDisplay: document.getElementById('file-name-display'),
+            fileSizeDisplay: document.getElementById('file-size-display'),
+            btnRemoveFile: document.getElementById('btn-remove-file'),
+            textInput: document.getElementById('text-input'),
+            liveCharHint: document.getElementById('live-char-hint'),
+            btnSample: document.getElementById('btn-sample'),
+            btnClear: document.getElementById('btn-clear'),
+            realtimeToggle: document.getElementById('realtime-toggle'),
+            btnConvert: document.getElementById('btn-convert'),
+            statTokens: document.getElementById('stat-tokens'),
+            statChars: document.getElementById('stat-chars'),
+            statWords: document.getElementById('stat-words'),
+            statLines: document.getElementById('stat-lines'),
+            statBytes: document.getElementById('stat-bytes'),
+            showIdInline: document.getElementById('show-id-inline'),
+            showWhitespace: document.getElementById('show-whitespace'),
+            tokenVisualContainer: document.getElementById('token-visual-container'),
+            renderLimitNotice: document.getElementById('render-limit-notice'),
+            formatSelect: document.getElementById('format-select'),
+            btnCopyIds: document.getElementById('btn-copy-ids'),
+            tokenIdsOutput: document.getElementById('token-ids-output'),
+            toastContainer: document.getElementById('toast-container')
+        };
+
+        // ==========================================
+        // 2. トースト通知ユーティリティ
+        // ==========================================
+        function showToast(message, type = 'info') {
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                warning: 'bg-amber-600 text-white',
+                info: 'bg-slate-800 text-white'
+            };
+            toast.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 pointer-events-auto transform transition-all duration-300 translate-y-2 opacity-0`;
+            toast.textContent = message;
+
+            els.toastContainer.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // ==========================================
+        // 3. BPEトークナイザーの動的ロード & フォールバック
+        // ==========================================
+        async function initTokenizers() {
+            try {
+                // esm.sh から gpt-tokenizer の各エンコーディングを並列インポート
+                const [o200k, cl100k, p50k] = await Promise.all([
+                    import('https://esm.sh/gpt-tokenizer@2.8.0/encoding/o200k_base'),
+                    import('https://esm.sh/gpt-tokenizer@2.8.0/encoding/cl100k_base'),
+                    import('https://esm.sh/gpt-tokenizer@2.8.0/encoding/p50k_base')
+                ]);
+
+                state.tokenizers.o200k_base = o200k;
+                state.tokenizers.cl100k_base = cl100k;
+                state.tokenizers.p50k_base = p50k;
+                state.isBpeAvailable = true;
+
+                // ステータス表示を「準備完了」に更新
+                els.engineStatus.className = 'flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+                els.engineStatus.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>BPEエンジン準備完了</span>`;
+
+                // すでに入力があれば再計算
+                if (els.textInput.value.length > 0) {
+                    processTokenization();
+                }
+            } catch (err) {
+                console.warn('CDNからのBPEトークナイザー読み込みに失敗しました。UTF-8フォールバックモードを使用します:', err);
+                state.isBpeAvailable = false;
+                els.encodingSelect.value = 'utf8_fallback';
+
+                els.engineStatus.className = 'flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200';
+                els.engineStatus.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span><span>UTF-8フォールバック動作中</span>`;
+                
+                showToast('オフライン/CDN制限環境のためUTF-8バイト列トークナイザーで動作します', 'warning');
+                if (els.textInput.value.length > 0) {
+                    processTokenization();
+                }
+            }
+        }
+
+        // UTF-8バイト列ベースのフォールバック・トークナイザー
+        function encodeWithUtf8Fallback(text) {
+            const encoder = new TextEncoder();
+            const decoder = new TextDecoder('utf-8');
+            const ids = [];
+            const pieces = [];
+
+            // 文字（サロゲートペア考慮のコードポイント）単位で分割し、UTF-8バイト値を生成
+            // ※単語/記号単位でグループ化するか1バイトずつにするか：分かりやすさのためUTF-8バイト配列（0〜255の数値ID）として変換
+            for (const char of text) {
+                const bytes = encoder.encode(char);
+                if (bytes.length === 1) {
+                    ids.push(bytes[0]);
+                    pieces.push({ id: bytes[0], text: char });
+                } else {
+                    // マルチバイト文字（日本語など）は各バイトをトークンIDとし、最初のバイトに文字を紐付け
+                    bytes.forEach((b, idx) => {
+                        ids.push(b);
+                        pieces.push({
+                            id: b,
+                            text: idx === 0 ? char : `[byte:${idx + 1}/${bytes.length}]`
+                        });
+                    });
+                }
+            }
+            return { ids, pieces };
+        }
+
+        // BPEトークナイザーによるエンコードとデコード復元
+        function encodeWithBpe(text, encodingName) {
+            const mod = state.tokenizers[encodingName];
+            if (!mod) {
+                return encodeWithUtf8Fallback(text);
+            }
+
+            const ids = mod.encode(text);
+            const pieces = [];
+
+            // gpt-tokenizer の decodeGenerator または単体 decode を利用して各トークンの文字列を取得
+            if (typeof mod.decodeGenerator === 'function') {
+                let idx = 0;
+                for (const pieceText of mod.decodeGenerator(ids)) {
+                    pieces.push({ id: ids[idx], text: pieceText });
+                    idx++;
+                }
+            } else {
+                for (let i = 0; i < ids.length; i++) {
+                    let pieceText = '';
+                    try {
+                        pieceText = mod.decode([ids[i]]);
+                    } catch (e) {
+                        pieceText = '';
+                    }
+                    pieces.push({ id: ids[i], text: pieceText });
+                }
+            }
+
+            return { ids, pieces };
+        }
+
+        // ==========================================
+        // 4. メイン変換処理と統計・UI更新
+        // ==========================================
+        function processTokenization() {
+            const text = els.textInput.value;
+            const encodingMode = els.encodingSelect.value;
+
+            // 基本統計の計算
+            const charCount = Array.from(text).length;
+            const byteCount = new TextEncoder().encode(text).length;
+            const lineCount = text.length === 0 ? 0 : text.split(/\r\n|\r|\n/).length;
+            const trimmed = text.trim();
+            const wordCount = trimmed.length === 0 ? 0 : trimmed.split(/\s+/).length;
+
+            els.liveCharHint.textContent = `${charCount.toLocaleString()} 文字`;
+            els.statChars.textContent = charCount.toLocaleString();
+            els.statBytes.textContent = byteCount.toLocaleString();
+            els.statLines.textContent = lineCount.toLocaleString();
+            els.statWords.textContent = wordCount.toLocaleString();
+
+            if (text.length === 0) {
+                state.currentTokens = [];
+                state.currentTokenPieces = [];
+                els.statTokens.textContent = '0';
+                renderTokenBadges();
+                renderTokenIdList();
+                return;
+            }
+
+            // トークン化実行
+            let result;
+            if (encodingMode === 'utf8_fallback' || !state.isBpeAvailable) {
+                result = encodeWithUtf8Fallback(text);
+            } else {
+                result = encodeWithBpe(text, encodingMode);
+            }
+
+            state.currentTokens = result.ids;
+            state.currentTokenPieces = result.pieces;
+
+            els.statTokens.textContent = result.ids.length.toLocaleString();
+
+            renderTokenBadges();
+            renderTokenIdList();
+        }
+
+        // トークン分割バッジの描画
+        const BADGE_PALETTE = [
+            'bg-indigo-100 text-indigo-900 border-indigo-200',
+            'bg-emerald-100 text-emerald-900 border-emerald-200',
+            'bg-amber-100 text-amber-900 border-amber-200',
+            'bg-rose-100 text-rose-900 border-rose-200',
+            'bg-sky-100 text-sky-900 border-sky-200',
+            'bg-purple-100 text-purple-900 border-purple-200',
+            'bg-teal-100 text-teal-900 border-teal-200',
+            'bg-orange-100 text-orange-900 border-orange-200'
+        ];
+
+        function formatDisplayPiece(rawText, showWhitespace) {
+            if (!showWhitespace) {
+                return rawText === '' ? '' : rawText;
+            }
+            if (rawText === '') return '';
+            return rawText
+                .replace(/ /g, '·')
+                .replace(/\n/g, '↵\n')
+                .replace(/\t/g, '→\t');
+        }
+
+        function renderTokenBadges() {
+            const pieces = state.currentTokenPieces;
+            const container = els.tokenVisualContainer;
+
+            if (pieces.length === 0) {
+                els.renderLimitNotice.classList.add('hidden');
+                container.innerHTML = `
+                    <div class="w-full h-32 flex flex-col items-center justify-center text-slate-400 text-sm gap-2">
+                        <i data-lucide="text-cursor-input" class="w-6 h-6 opacity-50"></i>
+                        <span>左側のフォームにテキストを入力すると、分割されたトークンが表示されます</span>
+                    </div>
+                `;
+                if (window.lucide) window.lucide.createIcons();
+                return;
+            }
+
+            const showIdInline = els.showIdInline.checked;
+            const showWhitespace = els.showWhitespace.checked;
+            const MAX_RENDER = 2000;
+
+            if (pieces.length > MAX_RENDER) {
+                els.renderLimitNotice.classList.remove('hidden');
+            } else {
+                els.renderLimitNotice.classList.add('hidden');
+            }
+
+            const renderCount = Math.min(pieces.length, MAX_RENDER);
+            const fragment = document.createDocumentFragment();
+
+            for (let i = 0; i < renderCount; i++) {
+                const item = pieces[i];
+                const colorClass = BADGE_PALETTE[i % BADGE_PALETTE.length];
+                const hasNewline = item.text.includes('\n');
+
+                const badge = document.createElement('span');
+                badge.className = `token-badge inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-xs font-mono cursor-default select-all ${colorClass}`;
+                badge.title = `Index: #${i} | Token ID: ${item.id} | Text: ${JSON.stringify(item.text)}`;
+
+                const textSpan = document.createElement('span');
+                textSpan.className = 'whitespace-pre-wrap break-all';
+                textSpan.textContent = formatDisplayPiece(item.text, showWhitespace).replace(/\n/g, '');
+                badge.appendChild(textSpan);
+
+                if (showIdInline) {
+                    const idSpan = document.createElement('span');
+                    idSpan.className = 'text-[10px] opacity-65 font-semibold bg-white/60 px-1 rounded';
+                    idSpan.textContent = item.id;
+                    badge.appendChild(idSpan);
+                }
+
+                fragment.appendChild(badge);
+
+                // 改行トークンの場合は視覚的にも折り返す
+                if (hasNewline) {
+                    const lineBreak = document.createElement('div');
+                    lineBreak.className = 'w-full h-0';
+                    fragment.appendChild(lineBreak);
+                }
+            }
+
+            container.innerHTML = '';
+            container.appendChild(fragment);
+        }
+
+        // トークンIDリストのフォーマット出力
+        function renderTokenIdList() {
+            const ids = state.currentTokens;
+            if (ids.length === 0) {
+                els.tokenIdsOutput.value = '';
+                return;
+            }
+
+            const format = els.formatSelect.value;
+            switch (format) {
+                case 'json':
+                    els.tokenIdsOutput.value = JSON.stringify(ids);
+                    break;
+                case 'comma':
+                    els.tokenIdsOutput.value = ids.join(', ');
+                    break;
+                case 'space':
+                    els.tokenIdsOutput.value = ids.join(' ');
+                    break;
+                case 'newline':
+                    els.tokenIdsOutput.value = ids.join('\n');
+                    break;
+            }
+        }
+
+        // ==========================================
+        // 5. ファイル読み込み処理 (選択 & D&D)
+        // ==========================================
+        function handleFileUpload(file) {
+            if (!file) return;
+
+            // 5MB以上のファイルへの警告
+            if (file.size > 5 * 1024 * 1024) {
+                showToast('ファイルサイズが大きいため、変換に少し時間がかかる場合があります', 'warning');
+            }
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const content = e.target.result;
+                els.textInput.value = content;
+
+                // ファイル情報バーの表示
+                const kb = (file.size / 1024).toFixed(1);
+                els.fileNameDisplay.textContent = file.name;
+                els.fileSizeDisplay.textContent = `(${kb} KB)`;
+                els.fileInfoBar.classList.remove('hidden');
+                els.fileInfoBar.classList.add('flex');
+
+                showToast(`「${file.name}」を読み込みました`, 'success');
+                processTokenization();
+            };
+            reader.onerror = () => {
+                showToast('ファイルの読み込みに失敗しました', 'error');
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+
+        // ==========================================
+        // 6. イベントリスナー設定
+        // ==========================================
+        // テキスト入力時のリアルタイム変換 (デバウンス付き)
+        els.textInput.addEventListener('input', () => {
+            const charCount = Array.from(els.textInput.value).length;
+            els.liveCharHint.textContent = `${charCount.toLocaleString()} 文字`;
+
+            if (!els.realtimeToggle.checked) return;
+
+            clearTimeout(state.debounceTimer);
+            state.debounceTimer = setTimeout(() => {
+                processTokenization();
+            }, 120);
+        });
+
+        // 手動変換ボタン
+        els.btnConvert.addEventListener('click', () => {
+            processTokenization();
+            showToast('トークン数値へ変換しました', 'info');
+        });
+
+        // エンコーディング切替
+        els.encodingSelect.addEventListener('change', () => {
+            processTokenization();
+        });
+
+        // 表示オプション切替
+        els.showIdInline.addEventListener('change', renderTokenBadges);
+        els.showWhitespace.addEventListener('change', renderTokenBadges);
+        els.formatSelect.addEventListener('change', renderTokenIdList);
+
+        // ファイル選択インプット
+        els.fileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                handleFileUpload(e.target.files[0]);
+            }
+        });
+
+        // ドラッグ＆ドロップ
+        ['dragenter', 'dragover'].forEach(evtName => {
+            els.dropZone.addEventListener(evtName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                els.dropZone.classList.add('border-indigo-500', 'bg-indigo-50');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach(evtName => {
+            els.dropZone.addEventListener(evtName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                els.dropZone.classList.remove('border-indigo-500', 'bg-indigo-50');
+            });
+        });
+
+        els.dropZone.addEventListener('drop', (e) => {
+            const files = e.dataTransfer?.files;
+            if (files && files[0]) {
+                handleFileUpload(files[0]);
+            }
+        });
+
+        // ファイル情報バーの閉じるボタン
+        els.btnRemoveFile.addEventListener('click', () => {
+            els.fileInput.value = '';
+            els.fileInfoBar.classList.add('hidden');
+            els.fileInfoBar.classList.remove('flex');
+        });
+
+        // サンプルテキスト挿入
+        els.btnSample.addEventListener('click', () => {
+            const sampleText = `こんにちは、世界！Hello, World!
+大規模言語モデル（LLM）は、テキストを「トークン」と呼ばれる小さな単位に分割し、それぞれに割り当てられた数値ID（Token ID）として処理します。
+
+def calculate_tokens(text: str) -> list[int]:
+    # 日本語・英語・プログラミングコードも数値配列に変換されます
+    return [101, 202, 303]`;
+            els.textInput.value = sampleText;
+            els.fileInfoBar.classList.add('hidden');
+            els.fileInfoBar.classList.remove('flex');
+            processTokenization();
+            showToast('サンプルテキストを挿入しました', 'info');
+        });
+
+        // クリアボタン
+        els.btnClear.addEventListener('click', () => {
+            els.textInput.value = '';
+            els.fileInput.value = '';
+            els.fileInfoBar.classList.add('hidden');
+            els.fileInfoBar.classList.remove('flex');
+            processTokenization();
+        });
+
+        // IDコピーボタン (iframe環境でも動作する execCommand フォールバック使用)
+        els.btnCopyIds.addEventListener('click', () => {
+            const textToCopy = els.tokenIdsOutput.value;
+            if (!textToCopy) {
+                showToast('コピーするトークンIDがありません', 'warning');
+                return;
+            }
+
+            els.tokenIdsOutput.select();
+            els.tokenIdsOutput.setSelectionRange(0, 999999);
+            try {
+                const successful = document.execCommand('copy');
+                if (successful) {
+                    showToast(`トークンID (${state.currentTokens.length}個) をクリップボードにコピーしました`, 'success');
+                } else {
+                    throw new Error('execCommand returned false');
+                }
+            } catch (err) {
+                showToast('コピーに失敗しました。手動で選択してコピーしてください', 'error');
+            }
+            window.getSelection().removeAllRanges();
+        });
+
+        // 初期化実行
+        window.addEventListener('DOMContentLoaded', () => {
+            initTokenizers();
+        });
+    </script>
+</body>
+</html>
