@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>一括PNG変換ツール（HEIC・MOV・JPEG・WebP対応）</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- heic2any (HEIC/HEIF変換用) -->
+    <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js"></script>
+    <!-- JSZip (ZIP一括ダウンロード用) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans JP', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans antialiased selection:bg-indigo-100 selection:text-indigo-800">
+
+    <!-- ヘッダー -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">一括PNG変換ツール</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">HEIC・MOV・JPEG・WebPなどをブラウザ内で安全にPNGへ変換</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-full font-medium">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-emerald-600" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M2.166 4.999A11.954 11.954 0 0010 1.944 11.954 11.954 0 0017.834 5c.11.65.166 1.32.166 2.001 0 5.225-3.34 9.67-8 11.317C5.34 16.67 2 12.225 2 7c0-.682.057-1.35.166-2.001zm11.541 3.708a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+                </svg>
+                <span>サーバー送信なし・完全ローカル処理</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-grow max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+        <!-- 通知メッセージバナー (alertの代替) -->
+        <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-50 max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg flex items-center space-x-3 transition-all duration-300">
+            <span id="toastIcon"></span>
+            <p id="toastMessage" class="text-sm font-medium"></p>
+        </div>
+
+        <!-- 変換オプション設定パネル -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-100">
+                <h2 class="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+                    </svg>
+                    変換設定
+                </h2>
+                <span class="text-xs text-slate-500">※設定変更後、すでにあるリストを再変換することも可能です</span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">
+                <!-- 透過・背景色設定 -->
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <label class="text-sm font-medium text-slate-700">透過（アルファチャンネル）の処理</label>
+                        <label class="inline-flex items-center cursor-pointer select-none">
+                            <input type="checkbox" id="keepTransparencyToggle" checked class="sr-only peer">
+                            <div class="relative w-9 h-5 bg-slate-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-indigo-500 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600"></div>
+                            <span class="ms-2 text-xs font-semibold text-slate-700">透明をそのまま維持</span>
+                        </label>
+                    </div>
+                    <div id="bgColorControls" class="flex items-center space-x-3 opacity-50 pointer-events-none transition-opacity">
+                        <div class="relative flex items-center">
+                            <input type="color" id="bgColorPicker" value="#ffffff"
+                                class="w-9 h-9 p-1 rounded-lg border border-slate-300 cursor-pointer bg-white">
+                        </div>
+                        <input type="text" id="bgColorHex" value="#FFFFFF" maxlength="7"
+                            class="w-28 text-sm font-mono uppercase px-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <button type="button" id="resetWhiteBtn" class="text-xs text-slate-600 hover:text-indigo-600 underline">白に戻す</button>
+                    </div>
+                    <p class="text-[11px] text-slate-400">OFFにすると、透明部分を指定した背景色で塗りつぶしてPNG化します</p>
+                </div>
+
+                <!-- 動画キャプチャ時間設定 -->
+                <div class="space-y-2.5">
+                    <label for="videoTimeInput" class="block text-sm font-medium text-slate-700">動画の切り出し位置（MOV / MP4）</label>
+                    <div class="flex items-center space-x-2">
+                        <input type="number" id="videoTimeInput" value="0.1" min="0" max="3600" step="0.1"
+                            class="w-28 text-sm px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <span class="text-sm text-slate-600">秒地点</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400">動画が指定時間より短い場合は先頭付近のフレームを使用します</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ドロップゾーン & ファイル選択 -->
+        <section>
+            <div id="dropZone"
+                class="relative group border-2 border-dashed border-slate-300 hover:border-indigo-500 bg-white hover:bg-indigo-50/40 rounded-2xl p-8 sm:p-12 text-center transition-all duration-200 cursor-pointer shadow-sm">
+                <input type="file" id="fileInput" multiple accept="image/*,.heic,.heif,.mov,.mp4,.m4v,.webm" class="hidden">
+
+                <div class="max-w-md mx-auto space-y-4">
+                    <div class="w-16 h-16 mx-auto bg-indigo-50 group-hover:bg-indigo-100 text-indigo-600 rounded-2xl flex items-center justify-center transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                        </svg>
+                    </div>
+                    <div class="space-y-1">
+                        <p class="text-base sm:text-lg font-bold text-slate-800">
+                            ここにファイルをドラッグ＆ドロップ
+                        </p>
+                        <p class="text-sm text-slate-500">
+                            または <span class="text-indigo-600 font-semibold underline">ファイルを選択</span>（複数選択可）
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap justify-center gap-1.5 pt-2">
+                        <span class="px-2.5 py-1 bg-slate-100 text-slate-600 text-xs font-medium rounded-md">HEIC / HEIF</span>
+                        <span class="px-2.5 py-1 bg-slate-100 text-slate-600 text-xs font-medium rounded-md">MOV / MP4</span>
+                        <span class="px-2.5 py-1 bg-slate-100 text-slate-600 text-xs font-medium rounded-md">JPEG / JPG</span>
+                        <span class="px-2.5 py-1 bg-slate-100 text-slate-600 text-xs font-medium rounded-md">WebP</span>
+                        <span class="px-2.5 py-1 bg-slate-100 text-slate-600 text-xs font-medium rounded-md">GIF / BMP / SVG</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ステータス＆一括操作バー -->
+        <section id="actionBar" class="hidden bg-white rounded-2xl border border-slate-200 p-4 sm:px-6 shadow-sm space-y-3">
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+                <div class="flex items-center space-x-3">
+                    <span class="text-sm font-bold text-slate-800" id="summaryText">変換完了: 0 / 0 件</span>
+                    <span id="processingSpinner" class="hidden inline-flex items-center text-xs font-medium text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full">
+                        <svg class="animate-spin -ml-0.5 mr-1.5 h-3.5 w-3.5 text-indigo-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        変換処理中...
+                    </span>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                    <button type="button" id="reconvertAllBtn"
+                        class="flex-1 sm:flex-none inline-flex items-center justify-center px-3.5 py-2.5 border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 text-sm font-medium rounded-xl transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
+                        現在の設定で再変換
+                    </button>
+
+                    <button type="button" id="clearAllBtn"
+                        class="flex-1 sm:flex-none inline-flex items-center justify-center px-3.5 py-2.5 border border-rose-200 text-rose-600 bg-rose-50 hover:bg-rose-100 text-sm font-medium rounded-xl transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                        クリア
+                    </button>
+
+                    <button type="button" id="downloadZipBtn" disabled
+                        class="w-full sm:w-auto inline-flex items-center justify-center px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl shadow-sm transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                        </svg>
+                        すべてZIPでダウンロード
+                    </button>
+                </div>
+            </div>
+
+            <!-- 進捗バー -->
+            <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                <div id="progressBar" class="bg-indigo-600 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+        </section>
+
+        <!-- 変換ファイル一覧リスト -->
+        <section id="fileListContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <!-- カードが動的に挿入されます -->
+        </section>
+
+    </main>
+
+    <!-- フッター -->
+    <footer class="bg-white border-t border-slate-200 py-5 mt-12">
+        <div class="max-w-6xl mx-auto px-4 text-center text-xs text-slate-500 space-y-1">
+            <p>すべての画像・動画変換はお使いのブラウザ内（クライアントサイド）で完結し、外部サーバーにファイルが送信されることはありません。</p>
+            <p class="text-slate-400">※iPhone等で撮影されたHEVC(H.265)形式のMOV動画は、ブラウザの再生コーデック対応状況（Safari等）によって読み込めない場合があります。</p>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * 一括PNG変換アプリケーション ロジック
+         */
+        (() => {
+            // DOM要素の取得
+            const dropZone = document.getElementById('dropZone');
+            const fileInput = document.getElementById('fileInput');
+            const keepTransparencyToggle = document.getElementById('keepTransparencyToggle');
+            const bgColorControls = document.getElementById('bgColorControls');
+            const bgColorPicker = document.getElementById('bgColorPicker');
+            const bgColorHex = document.getElementById('bgColorHex');
+            const resetWhiteBtn = document.getElementById('resetWhiteBtn');
+            const videoTimeInput = document.getElementById('videoTimeInput');
+
+            const actionBar = document.getElementById('actionBar');
+            const summaryText = document.getElementById('summaryText');
+            const progressBar = document.getElementById('progressBar');
+            const processingSpinner = document.getElementById('processingSpinner');
+            const reconvertAllBtn = document.getElementById('reconvertAllBtn');
+            const clearAllBtn = document.getElementById('clearAllBtn');
+            const downloadZipBtn = document.getElementById('downloadZipBtn');
+            const fileListContainer = document.getElementById('fileListContainer');
+
+            const toastBanner = document.getElementById('toastBanner');
+            const toastMessage = document.getElementById('toastMessage');
+            const toastIcon = document.getElementById('toastIcon');
+
+            // アプリケーション状態管理
+            // 各アイテム: { id, originalFile, originalName, targetName, status: 'pending'|'converting'|'done'|'error', outputBlob, previewUrl, errorMsg }
+            let fileItems = [];
+            let isProcessingQueue = false;
+            let toastTimer = null;
+
+            // 通知トースト表示関数 (alertの代替)
+            function showToast(message, type = 'info') {
+                toastMessage.textContent = message;
+                if (type === 'error') {
+                    toastIcon.innerHTML = `<svg class="w-5 h-5 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
+                } else {
+                    toastIcon.innerHTML = `<svg class="w-5 h-5 text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
+                }
+                toastBanner.classList.remove('hidden');
+
+                if (toastTimer) clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {
+                    toastBanner.classList.add('hidden');
+                }, 4000);
+            }
+
+            // ファイルサイズのフォーマット
+            function formatBytes(bytes) {
+                if (!bytes || bytes === 0) return '0 B';
+                const k = 1024;
+                const sizes = ['B', 'KB', 'MB', 'GB'];
+                const i = Math.floor(Math.log(bytes) / Math.log(k));
+                return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+            }
+
+            // 元のファイル名を維持しつつ拡張子だけを .png に置換
+            function replaceExtensionWithPng(filename) {
+                const lastDotIndex = filename.lastIndexOf('.');
+                if (lastDotIndex <= 0) {
+                    return `${filename}.png`;
+                }
+                const baseName = filename.substring(0, lastDotIndex);
+                return `${baseName}.png`;
+            }
+
+            // 出力ファイル名が既存のアイテムと重複しないように調整（ZIP内での上書き防止用）
+            function getUniqueTargetName(desiredName, currentId) {
+                const existingNames = new Set(
+                    fileItems
+                        .filter(item => item.id !== currentId)
+                        .map(item => item.targetName.toLowerCase())
+                );
+
+                if (!existingNames.has(desiredName.toLowerCase())) {
+                    return desiredName;
+                }
+
+                const lastDot = desiredName.lastIndexOf('.');
+                const base = lastDot > 0 ? desiredName.substring(0, lastDot) : desiredName;
+                const ext = lastDot > 0 ? desiredName.substring(lastDot) : '.png';
+
+                let counter = 1;
+                let candidate = `${base}_${counter}${ext}`;
+                while (existingNames.has(candidate.toLowerCase())) {
+                    counter++;
+                    candidate = `${base}_${counter}${ext}`;
+                }
+                return candidate;
+            }
+
+            // HTMLエスケープ処理
+            function escapeHtml(str) {
+                return str.replace(/[&<>"']/g, match => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    '"': '&quot;',
+                    "'": '&#39;'
+                }[match]));
+            }
+
+            // 設定UIのイベントリスナー
+            keepTransparencyToggle.addEventListener('change', (e) => {
+                if (e.target.checked) {
+                    bgColorControls.classList.add('opacity-50', 'pointer-events-none');
+                } else {
+                    bgColorControls.classList.remove('opacity-50', 'pointer-events-none');
+                }
+            });
+
+            bgColorPicker.addEventListener('input', (e) => {
+                bgColorHex.value = e.target.value.toUpperCase();
+            });
+
+            bgColorHex.addEventListener('input', (e) => {
+                let val = e.target.value.trim();
+                if (!val.startsWith('#')) val = '#' + val;
+                if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
+                    bgColorPicker.value = val;
+                }
+            });
+
+            resetWhiteBtn.addEventListener('click', () => {
+                bgColorPicker.value = '#ffffff';
+                bgColorHex.value = '#FFFFFF';
+            });
+
+            // ドラッグ＆ドロップおよびファイル選択イベント
+            dropZone.addEventListener('click', () => fileInput.click());
+
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropZone.classList.add('border-indigo-500', 'bg-indigo-50/70');
+            });
+
+            dropZone.addEventListener('dragleave', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/70');
+            });
+
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/70');
+                if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                    handleFilesAdded(e.dataTransfer.files);
+                }
+            });
+
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                    handleFilesAdded(e.target.files);
+                    fileInput.value = '';
+                }
+            });
+
+            // ファイル追加処理
+            function handleFilesAdded(fileList) {
+                const newFiles = Array.from(fileList);
+                if (newFiles.length === 0) return;
+
+                newFiles.forEach(file => {
+                    const id = 'item_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
+                    const rawTargetName = replaceExtensionWithPng(file.name);
+                    const uniqueTargetName = getUniqueTargetName(rawTargetName, id);
+
+                    fileItems.push({
+                        id,
+                        originalFile: file,
+                        originalName: file.name,
+                        targetName: uniqueTargetName,
+                        status: 'pending',
+                        outputBlob: null,
+                        previewUrl: null,
+                        errorMsg: null
+                    });
+                });
+
+                renderUI();
+                processQueue();
+            }
+
+            // キューを順次処理する（メモリ負荷を抑えるため1ファイルずつ順番に処理）
+            async function processQueue() {
+                if (isProcessingQueue) return;
+                isProcessingQueue = true;
+                updateSummaryBar();
+
+                try {
+                    while (true) {
+                        const nextItem = fileItems.find(item => item.status === 'pending');
+                        if (!nextItem) break;
+
+                        nextItem.status = 'converting';
+                        updateCardUI(nextItem);
+                        updateSummaryBar();
+
+                        try {
+                            const keepTransparency = keepTransparencyToggle.checked;
+                            const bgColor = bgColorPicker.value || '#ffffff';
+                            const videoTime = Math.max(0, parseFloat(videoTimeInput.value) || 0.1);
+
+                            const pngBlob = await convertFileToPng(nextItem.originalFile, {
+                                keepTransparency,
+                                bgColor,
+                                videoTime
+                            });
+
+                            if (nextItem.previewUrl) {
+                                URL.revokeObjectURL(nextItem.previewUrl);
+                            }
+
+                            nextItem.outputBlob = pngBlob;
+                            nextItem.previewUrl = URL.createObjectURL(pngBlob);
+                            nextItem.status = 'done';
+                            nextItem.errorMsg = null;
+                        } catch (err) {
+                            console.error(`Conversion failed for ${nextItem.originalName}:`, err);
+                            nextItem.status = 'error';
+                            nextItem.errorMsg = err.message || '変換に失敗しました';
+                        }
+
+                        updateCardUI(nextItem);
+                        updateSummaryBar();
+                    }
+                } finally {
+                    isProcessingQueue = false;
+                    updateSummaryBar();
+                }
+            }
+
+            // ファイル種別を判定してPNG Blobに変換するメイン関数
+            async function convertFileToPng(file, options) {
+                const fileNameLower = file.name.toLowerCase();
+                const mimeType = (file.type || '').toLowerCase();
+
+                // 1. HEIC / HEIF 判定
+                const isHeic = fileNameLower.endsWith('.heic') ||
+                               fileNameLower.endsWith('.heif') ||
+                               mimeType === 'image/heic' ||
+                               mimeType === 'image/heif';
+
+                if (isHeic) {
+                    if (typeof heic2any === 'undefined') {
+                        throw new Error('HEIC変換ライブラリの読み込みに失敗しました。通信環境を確認してください。');
+                    }
+                    try {
+                        const convertedResult = await heic2any({
+                            blob: file,
+                            toType: 'image/png',
+                            quality: 1
+                        });
+                        const singleBlob = Array.isArray(convertedResult) ? convertedResult[0] : convertedResult;
+                        if (options.keepTransparency) {
+                            return singleBlob;
+                        }
+                        return await imageBlobToPng(singleBlob, false, options.bgColor);
+                    } catch (heicErr) {
+                        throw new Error('HEIC画像のデコードに失敗しました（破損または非対応形式の可能性があります）。');
+                    }
+                }
+
+                // 2. 動画 (MOV / MP4 / WebM 等) 判定
+                const isVideo = mimeType.startsWith('video/') ||
+                                fileNameLower.endsWith('.mov') ||
+                                fileNameLower.endsWith('.mp4') ||
+                                fileNameLower.endsWith('.m4v') ||
+                                fileNameLower.endsWith('.webm') ||
+                                fileNameLower.endsWith('.avi');
+
+                if (isVideo) {
+                    return await videoFileToPng(file, options.videoTime);
+                }
+
+                // 3. 標準画像 (JPEG, WebP, GIF, BMP, PNG, SVG 等)
+                return await imageBlobToPng(file, options.keepTransparency, options.bgColor);
+            }
+
+            // 画像BlobをCanvasに描画してPNG Blobとして出力
+            function imageBlobToPng(blob, keepTransparency, bgColor) {
+                return new Promise((resolve, reject) => {
+                    const url = URL.createObjectURL(blob);
+                    const img = new Image();
+
+                    img.onload = () => {
+                        try {
+                            const width = img.naturalWidth || img.width;
+                            const height = img.naturalHeight || img.height;
+
+                            if (!width || !height) {
+                                URL.revokeObjectURL(url);
+                                reject(new Error('画像のサイズを取得できませんでした。'));
+                                return;
+                            }
+
+                            const canvas = document.createElement('canvas');
+                            canvas.width = width;
+                            canvas.height = height;
+                            const ctx = canvas.getContext('2d');
+
+                            if (!keepTransparency) {
+                                ctx.fillStyle = bgColor;
+                                ctx.fillRect(0, 0, width, height);
+                            }
+
+                            ctx.drawImage(img, 0, 0, width, height);
+
+                            canvas.toBlob((pngBlob) => {
+                                URL.revokeObjectURL(url);
+                                if (pngBlob) {
+                                    resolve(pngBlob);
+                                } else {
+                                    reject(new Error('PNGデータの生成に失敗しました。'));
+                                }
+                            }, 'image/png');
+                        } catch (e) {
+                            URL.revokeObjectURL(url);
+                            reject(new Error('キャンバス描画中にエラーが発生しました。'));
+                        }
+                    };
+
+                    img.onerror = () => {
+                        URL.revokeObjectURL(url);
+                        reject(new Error('この画像形式は現在のブラウザで読み込めません。'));
+                    };
+
+                    img.src = url;
+                });
+            }
+
+            // 動画ファイル(MOV/MP4)からフレームを切り出してPNG Blobとして出力
+            function videoFileToPng(file, targetTimeSec) {
+                return new Promise((resolve, reject) => {
+                    const url = URL.createObjectURL(file);
+                    const video = document.createElement('video');
+                    video.muted = true;
+                    video.playsInline = true;
+                    video.preload = 'metadata';
+
+                    let settled = false;
+                    const cleanup = () => {
+                        video.removeAttribute('src');
+                        video.load();
+                        URL.revokeObjectURL(url);
+                    };
+
+                    const timeoutId = setTimeout(() => {
+                        if (!settled) {
+                            settled = true;
+                            cleanup();
+                            reject(new Error('動画の読み込みがタイムアウトしました。'));
+                        }
+                    }, 15000);
+
+                    video.onloadedmetadata = () => {
+                        if (settled) return;
+                        if (!video.videoWidth || !video.videoHeight) {
+                            settled = true;
+                            clearTimeout(timeoutId);
+                            cleanup();
+                            reject(new Error('動画の映像トラックが見つからないか、ブラウザ非対応のコーデック（HEVC等）です。'));
+                            return;
+                        }
+
+                        const duration = isFinite(video.duration) ? video.duration : 0;
+                        let seekTo = targetTimeSec;
+                        if (duration > 0 && seekTo >= duration) {
+                            seekTo = Math.max(0, duration * 0.1);
+                        }
+                        video.currentTime = seekTo;
+                    };
+
+                    video.onseeked = () => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timeoutId);
+
+                        try {
+                            const canvas = document.createElement('canvas');
+                            canvas.width = video.videoWidth;
+                            canvas.height = video.videoHeight;
+                            const ctx = canvas.getContext('2d');
+
+                            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+                            canvas.toBlob((pngBlob) => {
+                                cleanup();
+                                if (pngBlob) {
+                                    resolve(pngBlob);
+                                } else {
+                                    reject(new Error('動画フレームのPNG化に失敗しました。'));
+                                }
+                            }, 'image/png');
+                        } catch (e) {
+                            cleanup();
+                            reject(new Error('動画フレームのキャプチャ中にエラーが発生しました。'));
+                        }
+                    };
+
+                    video.onerror = () => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timeoutId);
+                        cleanup();
+                        reject(new Error('この動画形式・コーデック（HEVC MOV等）は現在のブラウザで再生できません。'));
+                    };
+
+                    video.src = url;
+                });
+            }
+
+            // 単一ファイルのダウンロード実行
+            function downloadSingleItem(item) {
+                if (!item || !item.outputBlob) return;
+                const a = document.createElement('a');
+                const url = URL.createObjectURL(item.outputBlob);
+                a.href = url;
+                a.download = item.targetName;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }
+
+            // ZIP一括ダウンロード実行
+            downloadZipBtn.addEventListener('click', async () => {
+                const completedItems = fileItems.filter(item => item.status === 'done' && item.outputBlob);
+                if (completedItems.length === 0) return;
+
+                if (typeof JSZip === 'undefined') {
+                    showToast('ZIPライブラリの読み込みに失敗しました。', 'error');
+                    return;
+                }
+
+                const originalBtnHtml = downloadZipBtn.innerHTML;
+                downloadZipBtn.disabled = true;
+                downloadZipBtn.innerHTML = `
+                    <svg class="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    ZIP作成中...
+                `;
+
+                try {
+                    const zip = new JSZip();
+                    completedItems.forEach(item => {
+                        zip.file(item.targetName, item.outputBlob);
+                    });
+
+                    const zipBlob = await zip.generateAsync({ type: 'blob' });
+                    const now = new Date();
+                    const timestamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+
+                    const a = document.createElement('a');
+                    const url = URL.createObjectURL(zipBlob);
+                    a.href = url;
+                    a.download = `converted_png_${timestamp}.zip`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+                    showToast(`${completedItems.length}件のPNGファイルをZIPでダウンロードしました。`);
+                } catch (err) {
+                    console.error('ZIP creation failed:', err);
+                    showToast('ZIPファイルの作成中にエラーが発生しました。', 'error');
+                } finally {
+                    downloadZipBtn.innerHTML = originalBtnHtml;
+                    updateSummaryBar();
+                }
+            });
+
+            // 現在の設定で全アイテムを再変換
+            reconvertAllBtn.addEventListener('click', () => {
+                if (fileItems.length === 0) return;
+                fileItems.forEach(item => {
+                    if (item.status !== 'converting') {
+                        item.status = 'pending';
+                        item.errorMsg = null;
+                    }
+                });
+                renderUI();
+                processQueue();
+                showToast('現在の設定で再変換を開始しました。');
+            });
+
+            // 全アイテムクリア
+            clearAllBtn.addEventListener('click', () => {
+                fileItems.forEach(item => {
+                    if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+                });
+                fileItems = [];
+                renderUI();
+                showToast('リストをクリアしました。');
+            });
+
+            // 個別アイテム削除
+            function removeItem(id) {
+                const index = fileItems.findIndex(item => item.id === id);
+                if (index === -1) return;
+                const item = fileItems[index];
+                if (item.previewUrl) {
+                    URL.revokeObjectURL(item.previewUrl);
+                }
+                fileItems.splice(index, 1);
+                renderUI();
+            }
+
+            // サマリーバーの状態更新
+            function updateSummaryBar() {
+                if (fileItems.length === 0) {
+                    actionBar.classList.add('hidden');
+                    progressBar.style.width = '0%';
+                    return;
+                }
+
+                actionBar.classList.remove('hidden');
+                const total = fileItems.length;
+                const doneCount = fileItems.filter(i => i.status === 'done').length;
+                const errorCount = fileItems.filter(i => i.status === 'error').length;
+                const processedCount = doneCount + errorCount;
+                const pendingOrConverting = fileItems.some(i => i.status === 'pending' || i.status === 'converting');
+
+                let text = `変換完了: ${doneCount} / ${total} 件`;
+                if (errorCount > 0) {
+                    text += ` （エラー: ${errorCount} 件）`;
+                }
+                summaryText.textContent = text;
+
+                const percent = total > 0 ? Math.round((processedCount / total) * 100) : 0;
+                progressBar.style.width = `${percent}%`;
+
+                if (pendingOrConverting) {
+                    processingSpinner.classList.remove('hidden');
+                } else {
+                    processingSpinner.classList.add('hidden');
+                }
+
+                downloadZipBtn.disabled = doneCount === 0;
+            }
+
+            // 全体リストの再描画
+            function renderUI() {
+                updateSummaryBar();
+                fileListContainer.innerHTML = '';
+                fileItems.forEach(item => {
+                    const card = createCardElement(item);
+                    fileListContainer.appendChild(card);
+                });
+            }
+
+            // 個別カードの更新
+            function updateCardUI(item) {
+                const existingCard = document.getElementById(`card_${item.id}`);
+                if (!existingCard) {
+                    renderUI();
+                    return;
+                }
+                const newCard = createCardElement(item);
+                existingCard.replaceWith(newCard);
+            }
+
+            // カードDOM生成
+            function createCardElement(item) {
+                const card = document.createElement('div');
+                card.id = `card_${item.id}`;
+                card.className = 'bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm flex flex-col justify-between transition-all hover:shadow-md';
+
+                let previewSection = '';
+                let badgeHtml = '';
+
+                if (item.status === 'pending') {
+                    badgeHtml = `<span class="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-slate-100 text-slate-600">待機中</span>`;
+                    previewSection = `
+                        <div class="h-44 bg-slate-100 flex flex-col items-center justify-center text-slate-400">
+                            <svg class="w-8 h-8 mb-1.5 opacity-60" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <span class="text-xs">変換待機中...</span>
+                        </div>
+                    `;
+                } else if (item.status === 'converting') {
+                    badgeHtml = `<span class="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-indigo-50 text-indigo-600">変換中</span>`;
+                    previewSection = `
+                        <div class="h-44 bg-indigo-50/50 flex flex-col items-center justify-center text-indigo-600">
+                            <svg class="animate-spin h-8 w-8 mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span class="text-xs font-medium">PNGへ変換しています...</span>
+                        </div>
+                    `;
+                } else if (item.status === 'done') {
+                    badgeHtml = `<span class="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">完了</span>`;
+                    previewSection = `
+                        <div class="relative h-44 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:12px_12px] bg-slate-50 overflow-hidden group">
+                            <img src="${item.previewUrl}" alt="${escapeHtml(item.targetName)}" class="w-full h-full object-contain">
+                        </div>
+                    `;
+                } else if (item.status === 'error') {
+                    badgeHtml = `<span class="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-rose-50 text-rose-700 border border-rose-200">エラー</span>`;
+                    previewSection = `
+                        <div class="h-44 bg-rose-50/60 p-4 flex flex-col items-center justify-center text-center text-rose-600">
+                            <svg class="w-8 h-8 mb-1.5 text-rose-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                            <p class="text-xs font-medium line-clamp-3">${escapeHtml(item.errorMsg || '変換エラー')}</p>
+                        </div>
+                    `;
+                }
+
+                const originalSizeText = formatBytes(item.originalFile.size);
+                const convertedSizeText = item.outputBlob ? formatBytes(item.outputBlob.size) : '-';
+
+                card.innerHTML = `
+                    <div>
+                        <div class="relative">
+                            ${previewSection}
+                            <button type="button" data-action="remove" title="リストから削除"
+                                class="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-slate-900/60 hover:bg-rose-600 text-white flex items-center justify-center transition-colors backdrop-blur-sm">
+                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        <div class="p-4 space-y-2.5">
+                            <div class="flex items-center justify-between gap-2">
+                                ${badgeHtml}
+                                <span class="text-[11px] text-slate-400 font-mono">
+                                    ${originalSizeText} → <strong class="text-slate-600">${convertedSizeText}</strong>
+                                </span>
+                            </div>
+
+                            <div class="space-y-1">
+                                <p class="text-[11px] text-slate-400 truncate" title="${escapeHtml(item.originalName)}">
+                                    元: ${escapeHtml(item.originalName)}
+                                </p>
+                                <p class="text-sm font-bold text-slate-800 truncate flex items-center gap-1" title="${escapeHtml(item.targetName)}">
+                                    <svg class="w-3.5 h-3.5 text-indigo-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                                    </svg>
+                                    <span class="truncate">${escapeHtml(item.targetName)}</span>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="px-4 pb-4 pt-1">
+                        <button type="button" data-action="download" ${item.status !== 'done' ? 'disabled' : ''}
+                            class="w-full py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center transition-colors
+                            ${item.status === 'done'
+                                ? 'bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white border border-indigo-200 hover:border-indigo-600'
+                                : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
+                            <svg class="w-4 h-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                            </svg>
+                            PNGをダウンロード
+                        </button>
+                    </div>
+                `;
+
+                const removeBtn = card.querySelector('[data-action="remove"]');
+                removeBtn.addEventListener('click', () => removeItem(item.id));
+
+                const dlBtn = card.querySelector('[data-action="download"]');
+                dlBtn.addEventListener('click', () => downloadSingleItem(item));
+
+                return card;
+            }
+        })();
+    </script>
+</body>
+</html>
